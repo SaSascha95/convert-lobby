@@ -805,36 +805,67 @@ async function inviteMembers(names) {
 }
 
 // ---- Ablauf über Seitenwechsel hinweg ----
-// Macht am Ende den gewählten Spieler zum Party-Leader. Dafür muss er der Party beigetreten sein (Einladung angenommen).
-async function makeLeader(name) {
-  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp("^\\s*" + esc + "\\s*$", "i");
-  log("Party-Leader soll werden:", name);
-  // Zeile des Spielers im Party-Panel links
-  const findRow = () => {
-    const hits = [...document.querySelectorAll("div, span, p, a")].filter((el) => {
-      const r = el.getBoundingClientRect();
-      return visible(el) && r.left < 320 && re.test((el.textContent || "").trim());
-    });
-    const leaf = hits.find((el) => ![...el.children].some((c) => hits.includes(c)));
-    if (!leaf) return null;
-    let row = leaf;
-    for (let i = 0; i < 6 && row.parentElement; i++) {
-      const r = row.getBoundingClientRect();
-      if (r.height >= 40 && r.width >= 150) break;
-      row = row.parentElement;
-    }
-    return row;
-  };
-  // 1) Warten, bis der Spieler in der Party ist (bis zu 2 Minuten)
-  let row = null, last = 0;
-  const end = Date.now() + 120000;
-  while (Date.now() < end && !(row = findRow())) {
-    if (Date.now() - last > 10000) { log("Warte, bis", name, "der Party beigetreten ist …"); last = Date.now(); }
-    await sleep(1000);
+// Zeile eines Spielers im Party-Panel links (null, wenn er dort nicht oder nur als offene Einladung steht)
+const PENDING = /\b(pending|invited|invite sent|waiting)\b/i;
+function findPartyRow(name) {
+  const re = new RegExp("^\\s*" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$", "i");
+  const hits = [...document.querySelectorAll("div, span, p, a")].filter((el) => {
+    if (!visible(el) || !re.test((el.textContent || "").trim())) return false;
+    const r = el.getBoundingClientRect();
+    if (r.left >= 320) return false;
+    // nur, was wirklich vorne liegt (nicht die Seitenleiste hinter dem Party-Fenster)
+    const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!pt && (el.contains(pt) || pt.contains(el));
+  });
+  const leaf = hits.find((el) => ![...el.children].some((c) => hits.includes(c)));
+  if (!leaf) return null;
+  let row = leaf;
+  for (let i = 0; i < 6 && row.parentElement; i++) {
+    const r = row.getBoundingClientRect();
+    if (r.height >= 40 && r.width >= 150) break;
+    row = row.parentElement;
   }
-  if (!row) { log(name, "ist der Party nicht beigetreten – Leader nicht gewechselt."); return false; }
-  log(name, "ist in der Party.");
+  const rest = (row.innerText || "").split("\n").filter((l) => !re.test(l)).join("\n");   // Name selbst nicht mitprüfen
+  return PENDING.test(rest) ? null : row;
+}
+
+// Beschriftung des Plugin-Buttons (null = normal)
+function setButtonText(text) {
+  const host = document.getElementById("big-lobby-host");
+  const btn = host && host.shadowRoot && host.shadowRoot.getElementById("go");
+  if (btn) btn.textContent = text || "Convert Lobby";
+}
+
+// Wartet, bis ALLE eingeladenen Spieler gleichzeitig in der neuen Lobby sind.
+// Ein Klick auf den Plugin-Button bricht das Warten ab. Rückgabe: Namen, die noch fehlen (leer = alle da).
+const JOIN_TIMEOUT = 10 * 60 * 1000;
+let joinWait = null;
+async function waitForAllJoined(names) {
+  const wait = joinWait = { stop: false };
+  const end = Date.now() + JOIN_TIMEOUT;
+  let missing = names, last = "";
+  try {
+    while (true) {
+      const cards = readPartyCards().map((n) => n.toLowerCase());   // falls das Party-Fenster zugeklappt wurde
+      missing = names.filter((n) => !findPartyRow(n) && !cards.includes(n.toLowerCase()));
+      if (!missing.length) { log("Alle Spieler sind in der neuen Lobby."); break; }
+      if (missing.join() !== last) { last = missing.join(); log("Warte auf Beitritt von:", missing.join(", ")); }
+      if (wait.stop) { log("Warten abgebrochen."); break; }
+      if (Date.now() >= end) { log("Wartezeit abgelaufen."); break; }
+      setButtonText("Waiting " + (names.length - missing.length) + "/" + names.length + " – Stop");
+      await sleep(1000);
+    }
+  } finally { joinWait = null; setButtonText(null); }
+  return missing;
+}
+
+// Macht den gewählten Spieler zum Party-Leader. Wird erst aufgerufen, wenn alle in der neuen Lobby sind.
+async function makeLeader(name) {
+  log("Party-Leader soll werden:", name);
+  // 1) Zeile des Spielers im Party-Panel finden, das Panel bei Bedarf wieder öffnen
+  let row = await waitFor(() => findPartyRow(name), 3000, 200);
+  if (!row) { await openPartyChat(); row = await waitFor(() => findPartyRow(name), 5000, 200); }
+  if (!row) { log("Zeile von", name, "im Party-Panel nicht gefunden – Leader nicht gewechselt."); return false; }
 
   // 2) Zeile anklicken und im Menü nach "Leader" suchen
   const added = [];
@@ -893,8 +924,12 @@ async function run() {
       await inviteMembers(members);
       let msg = "Convert Lobby done. Invited: " + members.join(", ");
       if (leader && leader.toLowerCase() !== me) {
-        const ok = await makeLeader(leader);
-        msg += ok ? "\nParty leader: " + leader : "\nCould not set party leader (" + leader + ") – details in the console (F12).";
+        const missing = await waitForAllJoined(members);
+        if (missing.length) msg += "\nParty leader not changed, still missing: " + missing.join(", ");
+        else {
+          const ok = await makeLeader(leader);
+          msg += ok ? "\nParty leader: " + leader : "\nCould not set party leader (" + leader + ") – details in the console (F12).";
+        }
       }
       alert(msg);
     } catch (e) {
@@ -1070,7 +1105,10 @@ function addButton() {
   setInterval(fillLeaders, 3000);
   root.querySelector(".wrap").addEventListener("mouseenter", fillLeaders);
   leaderEl.onchange = () => { st.leader = leaderEl.value; saveSettings(st); };
-  root.getElementById("go").onclick = () => startBigLobby();
+  root.getElementById("go").onclick = () => {
+    if (joinWait) { joinWait.stop = true; return; }   // läuft noch das Warten auf Spieler: nur abbrechen
+    startBigLobby();
+  };
   document.body.appendChild(host);
 }
 
