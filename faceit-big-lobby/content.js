@@ -804,6 +804,37 @@ async function inviteMembers(names) {
   }
 }
 
+// Schließt das Fenster "Invite / Search friends" über das X in seiner Kopfzeile
+async function closeInvitePanel() {
+  if (!findSearchInput()) return true;
+  // X = Symbol ohne Text, direkt über dem Suchfeld und ganz rechts (nicht "Leave" oder der Pfeil der Party daneben)
+  const findX = () => {
+    const input = findSearchInput();
+    if (!input) return null;
+    const ir = input.getBoundingClientRect();
+    return [...document.querySelectorAll("button, [role=button], svg")].filter((el) => {
+      if (!visible(el) || (el.textContent || "").trim()) return false;
+      const r = el.getBoundingClientRect();
+      return r.bottom <= ir.top + 5 && r.bottom >= ir.top - 90 && r.width <= 60 &&
+        r.left >= ir.left + ir.width / 2 && r.right <= ir.right + 60;
+    }).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)
+      .map((el) => el.closest("button, [role=button]") || el)[0];
+  };
+  for (const click of [realClick, trustedClick]) {
+    const x = findX();
+    if (!x) break;
+    await click(x);
+    if (await waitFor(() => !findSearchInput(), 1500, 50)) {
+      if (click === trustedClick) detachDebugger();
+      log("Fenster 'Search friends' geschlossen.");
+      return true;
+    }
+  }
+  detachDebugger();
+  log("Fenster 'Search friends' konnte nicht geschlossen werden.");
+  return !findSearchInput();
+}
+
 // ---- Ablauf über Seitenwechsel hinweg ----
 // Zeile eines Spielers im Party-Panel links (null, wenn er dort nicht oder nur als offene Einladung steht)
 const PENDING = /\b(pending|invited|invite sent|waiting)\b/i;
@@ -987,6 +1018,7 @@ async function run() {
       const leader = (loadSettings().leader || "").trim();
       if (leader && leader.toLowerCase() !== me && !members.some((n) => n.toLowerCase() === leader.toLowerCase())) members.push(leader);
       await inviteMembers(members);
+      await closeInvitePanel();
       let msg = "Convert Lobby done. Invited: " + members.join(", ");
       if (leader && leader.toLowerCase() !== me) {
         if (!(await waitForJoined(leader))) msg += "\nParty leader not changed: " + leader + " has not joined.";
