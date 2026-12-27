@@ -836,30 +836,27 @@ function setButtonText(text) {
   if (btn) btn.textContent = text || "Convert Lobby";
 }
 
-// Wartet, bis ALLE eingeladenen Spieler gleichzeitig in der neuen Lobby sind.
-// Ein Klick auf den Plugin-Button bricht das Warten ab. Rückgabe: Namen, die noch fehlen (leer = alle da).
+// Wartet, bis der gewählte Spieler in der neuen Lobby ist (auf die anderen muss nicht gewartet werden).
+// Ein Klick auf den Plugin-Button bricht das Warten ab. Rückgabe: true = Spieler ist da.
 const JOIN_TIMEOUT = 10 * 60 * 1000;
 let joinWait = null;
-async function waitForAllJoined(names) {
+async function waitForJoined(name) {
   const wait = joinWait = { stop: false };
   const end = Date.now() + JOIN_TIMEOUT;
-  let missing = names, last = "";
+  log("Warte auf Beitritt von:", name);
   try {
     while (true) {
       const cards = readPartyCards().map((n) => n.toLowerCase());   // falls das Party-Fenster zugeklappt wurde
-      missing = names.filter((n) => !findPartyRow(n) && !cards.includes(n.toLowerCase()));
-      if (!missing.length) { log("Alle Spieler sind in der neuen Lobby."); break; }
-      if (missing.join() !== last) { last = missing.join(); log("Warte auf Beitritt von:", missing.join(", ")); }
-      if (wait.stop) { log("Warten abgebrochen."); break; }
-      if (Date.now() >= end) { log("Wartezeit abgelaufen."); break; }
-      setButtonText("Waiting " + (names.length - missing.length) + "/" + names.length + " – Stop");
+      if (findPartyRow(name) || cards.includes(name.toLowerCase())) { log(name, "ist in der neuen Lobby."); return true; }
+      if (wait.stop) { log("Warten abgebrochen."); return false; }
+      if (Date.now() >= end) { log("Wartezeit abgelaufen."); return false; }
+      setButtonText("Waiting for " + name + " – Stop");
       await sleep(1000);
     }
   } finally { joinWait = null; setButtonText(null); }
-  return missing;
 }
 
-// Macht den gewählten Spieler zum Party-Leader. Wird erst aufgerufen, wenn alle in der neuen Lobby sind.
+// Macht den gewählten Spieler zum Party-Leader. Wird erst aufgerufen, wenn er in der neuen Lobby ist.
 async function makeLeader(name) {
   log("Party-Leader soll werden:", name);
   // 1) Zeile des Spielers im Party-Panel finden, das Panel bei Bedarf wieder öffnen
@@ -924,8 +921,7 @@ async function run() {
       await inviteMembers(members);
       let msg = "Convert Lobby done. Invited: " + members.join(", ");
       if (leader && leader.toLowerCase() !== me) {
-        const missing = await waitForAllJoined(members);
-        if (missing.length) msg += "\nParty leader not changed, still missing: " + missing.join(", ");
+        if (!(await waitForJoined(leader))) msg += "\nParty leader not changed: " + leader + " has not joined.";
         else {
           const ok = await makeLeader(leader);
           msg += ok ? "\nParty leader: " + leader : "\nCould not set party leader (" + leader + ") – details in the console (F12).";
@@ -1106,7 +1102,7 @@ function addButton() {
   root.querySelector(".wrap").addEventListener("mouseenter", fillLeaders);
   leaderEl.onchange = () => { st.leader = leaderEl.value; saveSettings(st); };
   root.getElementById("go").onclick = () => {
-    if (joinWait) { joinWait.stop = true; return; }   // läuft noch das Warten auf Spieler: nur abbrechen
+    if (joinWait) { joinWait.stop = true; return; }   // läuft noch das Warten auf den neuen Leader: nur abbrechen
     startBigLobby();
   };
   document.body.appendChild(host);
