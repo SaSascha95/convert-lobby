@@ -3,7 +3,7 @@
 // Gespeichert wird nur in diesem Browser (chrome.storage.local), pro Spieler unter "note:" + Spieler-ID.
 // Die ID bleibt gleich, auch wenn der Spieler seinen Namen ändert. Sicherung als Datei: backup.js.
 // Den Aufbau { text, nick, time } und den Schlüssel nicht ändern: Nach einem Update müssen alte Notizen lesbar bleiben.
-// Nutzt die Helfer aus content.js, copyip.js, avgkills.js und flags.js.
+// Nutzt die Helfer aus content.js, copyip.js und avgkills.js.
 
 const NOTE_CLASS = "convert-lobby-note";
 const NOTE_KEY = "note:";
@@ -72,14 +72,11 @@ async function openNoteEditor(anchor, id, nick) {
       /* Schneidet nur an der Seite zur Karte ab, dort fährt das Fenster heraus. Der Schatten bleibt sichtbar. */
       .slot { clip-path: inset(0 -40px -60px -40px); }
       .slot.up { clip-path: inset(-60px -40px 0 -40px); }
-      .box { padding: 10px 12px 12px 17px; background: #121212; border: 1px solid #505050; border-radius: 0 0 6px 6px;
-        box-shadow: 0 10px 30px rgba(0,0,0,.7); color: #fff; font: 14px Inter, "Segoe UI", Arial, sans-serif; }
-      .up .box { border-radius: 6px 6px 0 0; }
-      .player { display: flex; align-items: center; gap: 6px; line-height: 20px; color: #a3a3a3; }
-      .player img { flex: none; width: 16px; height: 11px; border-radius: 2px; object-fit: cover; }
-      .name { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; color: #fff; }
-      .was { margin-top: 2px; font-size: 12px; color: #a3a3a3; }
-      .row { display: flex; align-items: flex-end; gap: 12px; margin-top: 6px; }
+      .box { padding: 8px 12px 12px 17px; background: #121212; border: 1px solid #a8a8a8; border-top-color: #303030; border-radius: 0 0 6px 6px;
+        box-shadow: 0 0 14px rgba(255,255,255,.1), 0 10px 30px rgba(0,0,0,.7); color: #fff; font: 14px Inter, "Segoe UI", Arial, sans-serif; }
+      .up .box { border-color: #a8a8a8 #a8a8a8 #303030; border-radius: 6px 6px 0 0; }
+      .was { font-size: 12px; color: #a3a3a3; }
+      .row { display: flex; align-items: flex-end; gap: 12px; }
       input { flex: 1; min-width: 0; padding: 5px 0; background: none; border: 0; border-bottom: 1px solid #3d3d3d;
         border-radius: 0; color: #fff; font: inherit; line-height: 20px; outline: none; transition: border-color .16s ease; }
       input:focus { border-color: #a3a3a3; }
@@ -88,27 +85,20 @@ async function openNoteEditor(anchor, id, nick) {
       button { flex: none; padding: 6px 14px; border: 0; border-radius: 4px; background: #303030; color: #fff; font: inherit; font-weight: 600; cursor: pointer; transition: background .16s ease; }
       button:hover { background: #3f3f3f; }
       button:focus-visible { outline: 2px solid #a3a3a3; outline-offset: 2px; }
-      .delete { margin-left: auto; padding: 0; background: none; color: #a3a3a3; font-size: 12px; font-weight: 400; }
+      .delete { padding: 7px 0; background: none; color: #a3a3a3; }
+      .delete svg { display: block; width: 16px; height: 16px; }
       .delete:hover { background: none; color: #fff; }
       [hidden] { display: none; }
     </style>
     <div class="slot"><div class="box" role="dialog" aria-label="Player note">
-      <div class="player"><span>Player:</span><img alt="" hidden><span class="name"></span><button type="button" class="delete" hidden>Delete</button></div>
       <div class="was" hidden></div>
-      <div class="row"><input type="text" maxlength="${NOTE_LENGTH}" placeholder="Only you can see this note" aria-label="Note" autocomplete="off"><button type="button" class="save">Save</button></div>
+      <div class="row"><input type="text" maxlength="${NOTE_LENGTH}" placeholder="Only you can see this note" aria-label="Note" autocomplete="off"><button type="button" class="delete" title="Delete note" aria-label="Delete note" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.8 7v3.5M9.2 7v3.5"/></svg></button><button type="button" class="save">Save</button></div>
       <p class="error" role="alert" hidden>Not saved. Copy your text, reload the page and try again.</p>
     </div></div>`;
   const $ = (sel) => root.querySelector(sel);
   const input = $("input");
-  $(".name").textContent = nick;
+  $(".box").setAttribute("aria-label", "Note for " + nick);
   $(".box").style.fontFamily = getComputedStyle(anchor).fontFamily;    // Schrift der Seite
-  const country = flagsOn && countries.get(id);    // aus flags.js, leer ohne Land oder wenn die Flaggen aus sind
-  if (country) {
-    const flag = $(".player img");
-    flag.onerror = () => { flag.hidden = true; };
-    flag.src = chrome.runtime.getURL("flags/" + country + ".svg");
-    flag.hidden = false;
-  }
   if (old) {
     input.value = old.text.replace(/\s+/g, " ");    // eine Zeile
     $(".delete").hidden = false;

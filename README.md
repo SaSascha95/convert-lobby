@@ -15,7 +15,7 @@ Click the logo button on faceit.com and the extension:
 3. invites the previous players,
 4. optionally makes a chosen player party leader as soon as that player has joined.
 
-Hover the button to change the settings. You can drag the button anywhere in the window. While the extension waits for the new party leader to join (up to 10 minutes), click the button to stop waiting and keep the current leader.
+Hover the button to choose your club and change the settings. The extension does not start until you have chosen a club. You can drag the button anywhere in the window. While the extension waits for the new party leader to join (up to 10 minutes), click the button to stop waiting and keep the current leader.
 
 ### Matchroom overlay
 
