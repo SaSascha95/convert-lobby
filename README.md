@@ -4,7 +4,7 @@ Chrome extension (Manifest V3) for faceit.com (CS2). Adds a floating **CONVERT L
 
 1. reads the players of your current party,
 2. opens the chosen club's Parties page and creates a new party (skill level, verification, voice, party finder),
-3. invites the previous players and optionally makes a chosen player party leader.
+3. invites the previous players and optionally makes a chosen player party leader as soon as that player has joined.
 
 ## Screenshot
 
@@ -16,6 +16,6 @@ Chrome extension (Manifest V3) for faceit.com (CS2). Adds a floating **CONVERT L
 2. Click **Load unpacked** and select the `faceit-big-lobby` folder.
 3. Reload faceit.com.
 
-Hover the button to change settings (level from/to, toggles, club, party leader).
+Hover the button to change settings (level from/to, toggles, club, party leader). While waiting for the chosen party leader to join (up to 10 minutes), click the button to stop waiting and keep the current leader.
 
 Note: the extension uses the Chrome debugger permission for real mouse clicks, so Chrome briefly shows a "debugging" bar while it runs.

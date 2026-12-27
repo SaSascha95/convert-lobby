@@ -804,49 +804,200 @@ async function inviteMembers(names) {
   }
 }
 
-// ---- Ablauf über Seitenwechsel hinweg ----
-// Macht am Ende den gewählten Spieler zum Party-Leader. Dafür muss er der Party beigetreten sein (Einladung angenommen).
-async function makeLeader(name) {
-  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp("^\\s*" + esc + "\\s*$", "i");
-  log("Party-Leader soll werden:", name);
-  // Zeile des Spielers im Party-Panel links
-  const findRow = () => {
-    const hits = [...document.querySelectorAll("div, span, p, a")].filter((el) => {
-      const r = el.getBoundingClientRect();
-      return visible(el) && r.left < 320 && re.test((el.textContent || "").trim());
-    });
-    const leaf = hits.find((el) => ![...el.children].some((c) => hits.includes(c)));
-    if (!leaf) return null;
-    let row = leaf;
-    for (let i = 0; i < 6 && row.parentElement; i++) {
-      const r = row.getBoundingClientRect();
-      if (r.height >= 40 && r.width >= 150) break;
-      row = row.parentElement;
-    }
-    return row;
+// Liegt das Element an seiner Mitte wirklich vorne (nicht hinter einem anderen Fenster)?
+function onTop(el) {
+  const r = el.getBoundingClientRect();
+  const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!pt && el.contains(pt);
+}
+// Schließt das Fenster "Invite / Search friends" über das X in seiner Kopfzeile.
+// Solange es offen ist, liegt es über der ganzen Seite und die Spieler links sind nicht anklickbar.
+async function closeInvitePanel() {
+  if (!findSearchInput()) return true;
+  const findX = () => {
+    const input = findSearchInput();
+    if (!input) return null;
+    const ir = input.getBoundingClientRect();
+    // Fenster = nächster Kasten um das Suchfeld, in dem auch die Überschrift "Invite" darüber steht
+    const isHead = (el) => visible(el) && CONFIG.TEXT_INVITE.test((el.textContent || "").trim()) && el.getBoundingClientRect().bottom <= ir.top + 5;
+    let panel = input.parentElement;
+    while (panel && panel !== document.body && ![...panel.querySelectorAll("*")].some(isHead)) panel = panel.parentElement;
+    if (!panel || panel === document.body) return null;
+    // X = Symbol über dem Suchfeld. Das X im Suchfeld leert nur den Text. "Leave" liegt genau hinter dem Fenster: nie anklicken.
+    return [...new Set([...panel.querySelectorAll("button, [role=button], svg")].map((el) => el.closest("button, [role=button]") || el))]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return visible(el) && panel.contains(el) && /^(close|schließen)?$/i.test((el.textContent || "").trim()) &&
+          r.bottom <= ir.top + 5 && r.left >= ir.left + ir.width / 2 && onTop(el);
+      }).sort((x, y) => y.getBoundingClientRect().right - x.getBoundingClientRect().right)[0];
   };
-  // 1) Warten, bis der Spieler in der Party ist (bis zu 2 Minuten)
-  let row = null, last = 0;
-  const end = Date.now() + 120000;
-  while (Date.now() < end && !(row = findRow())) {
-    if (Date.now() - last > 10000) { log("Warte, bis", name, "der Party beigetreten ist …"); last = Date.now(); }
-    await sleep(1000);
-  }
-  if (!row) { log(name, "ist der Party nicht beigetreten – Leader nicht gewechselt."); return false; }
-  log(name, "ist in der Party.");
+  const closed = (ms) => waitFor(() => !findSearchInput(), ms, 50);
+  let ok = false, x = await waitFor(findX, 2000, 100);
+  if (x) { realClick(x); ok = await closed(1500); }
+  if (!ok && (x = findX())) { await trustedClick(x); ok = await closed(1500); }
+  if (!ok) { await trustedKey("Escape"); ok = await closed(1500); }
+  detachDebugger();
+  log(ok ? "Invite-Fenster geschlossen." : "Invite-Fenster konnte nicht geschlossen werden (X gefunden: " + (x ? "ja" : "nein") + ").");
+  return !!ok;
+}
 
-  // 2) Zeile anklicken und im Menü nach "Leader" suchen
+// ---- Ablauf über Seitenwechsel hinweg ----
+const PENDING = /\b(pending|invited|invite sent|waiting)\b/i;
+// Offene Einladung: Das Profilbild ist abgedunkelt und in seiner Mitte liegt ein Ring mit X (bricht die Einladung ab).
+// Sobald der Spieler angenommen hat, ist das Bild normal zu sehen. Der Name sieht in beiden Fällen gleich aus.
+function isPendingRow(row, name) {
+  // Sicherster Beleg für den Beitritt: "<Name> joined the party" im Party-Chat
+  const joined = [...document.querySelectorAll("div, span, p")].some((el) => {
+    const t = (el.textContent || "").trim().toLowerCase();
+    return t.length < name.length + 40 && t.startsWith(name.toLowerCase()) && /^\s*joined the party/.test(t.slice(name.length));
+  });
+  if (joined) return false;
+  const rest = (row.innerText || "").split("\n").filter((l) => l.trim().toLowerCase() !== name.toLowerCase()).join("\n");
+  if (PENDING.test(rest)) return true;
+  const rr = row.getBoundingClientRect();
+  const img = [...row.querySelectorAll("img")].find((el) => visible(el) && el.getBoundingClientRect().width >= 20);
+  const ir = img && img.getBoundingClientRect();
+  const cx = ir ? ir.left + ir.width / 2 : rr.left + 24, cy = ir ? ir.top + ir.height / 2 : rr.top + rr.height / 2;
+  const icon = [...row.querySelectorAll("svg, button, [role=button], [role=progressbar]")].some((el) => {
+    const r = el.getBoundingClientRect();
+    return visible(el) && !el.querySelector("img") && r.width >= 8 && r.width <= 44 &&
+      Math.abs(r.left + r.width / 2 - cx) <= 6 && Math.abs(r.top + r.height / 2 - cy) <= 6;
+  });
+  if (icon) return true;
+  let opacity = 1;
+  for (let el = img; el && row.contains(el); el = el.parentElement) {
+    const cs = getComputedStyle(el), dark = (cs.filter || "").match(/(?:brightness|opacity)\(([\d.]+)\)/);
+    opacity *= Number(cs.opacity) * (dark ? Math.min(1, Number(dark[1])) : 1);
+  }
+  return opacity < 0.75;
+}
+// Zeile eines beigetretenen Spielers (null, wenn er fehlt oder die Einladung noch offen ist)
+function findPartyRow(name, evenIfCovered = false) {
+  const row = findAnyRow(name, evenIfCovered);
+  return row && !isPendingRow(row, name) ? row : null;
+}
+// Zeile eines Spielers im Party-Panel links, auch wenn seine Einladung noch offen ist
+function findAnyRow(name, evenIfCovered = false) {
+  const re = new RegExp("^\\s*" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$", "i");
+  const hits = [...document.querySelectorAll("div, span, p, a")].filter((el) => {
+    if (!visible(el) || !re.test((el.textContent || "").trim())) return false;
+    const r = el.getBoundingClientRect();
+    if (r.left >= 320) return false;
+    if (evenIfCovered) return true;
+    // nur, was wirklich vorne liegt (nicht die Seitenleiste hinter dem Party-Fenster)
+    const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!pt && (el.contains(pt) || pt.contains(el));
+  });
+  const leaf = hits.find((el) => ![...el.children].some((c) => hits.includes(c)));
+  if (!leaf) return null;
+  let row = leaf;
+  for (let i = 0; i < 6 && row.parentElement; i++) {
+    const r = row.getBoundingClientRect();
+    if (r.height >= 40 && r.width >= 150) break;
+    row = row.parentElement;
+  }
+  return row;
+}
+
+// Beschriftung des Plugin-Buttons (null = normal)
+function setButtonText(text) {
+  const host = document.getElementById("big-lobby-host");
+  const btn = host && host.shadowRoot && host.shadowRoot.getElementById("go");
+  if (btn) btn.textContent = text || "Convert Lobby";
+}
+
+// Wartet, bis der gewählte Spieler in der neuen Lobby ist (auf die anderen muss nicht gewartet werden).
+// Ein Klick auf den Plugin-Button bricht das Warten ab. Rückgabe: true = Spieler ist da.
+const JOIN_TIMEOUT = 10 * 60 * 1000;
+let joinWait = null;
+async function waitForJoined(name) {
+  const wait = joinWait = { stop: false };
+  const end = Date.now() + JOIN_TIMEOUT;
+  let status = "", reopened = false;
+  log("Warte auf Beitritt von:", name);
+  try {
+    while (true) {
+      if (findPartyRow(name)) { log(name, "ist in der neuen Lobby."); return true; }
+      const any = findAnyRow(name, true);
+      const now = !any ? "nicht in der Liste" : isPendingRow(any, name) ? "Einladung offen" : "beigetreten";
+      if (now !== status) { status = now; log("Status von", name + ":", now, any ? "| HTML: " + any.outerHTML.slice(0, 900) : ""); }
+      // Party-Fenster zugeklappt, der Spieler steht aber auf den Karten: einmal wieder öffnen
+      if (!any && !reopened && readPartyCards().some((n) => n.toLowerCase() === name.toLowerCase())) {
+        reopened = true;
+        await openPartyChat();
+        continue;
+      }
+      // Spieler ist da, aber das Invite-Fenster liegt noch davor: schließen und sofort neu prüfen
+      if (findSearchInput() && findPartyRow(name, true) && (await closeInvitePanel())) continue;
+      if (wait.stop) { log("Warten abgebrochen."); return false; }
+      if (Date.now() >= end) { log("Wartezeit abgelaufen."); return false; }
+      setButtonText("Waiting for " + name + " – Stop");
+      await sleep(1000);
+    }
+  } finally { joinWait = null; setButtonText(null); }
+}
+
+// Eintrag "Make leader" / "Make party leader", auch in anderen Sprachen
+const MENU_ITEM = "button, [role=menuitem], [role=button], li, a";
+const LEADER_WORD = /leader(?!board)|captain|anführer|gruppenleiter|partyleiter|kapitän|kapitan|kapitán|capit[aá]n|capitão|capitano|capitaine|chef d[eu]|l[ií]der|лидер|лідер|капитан|капітан|ledare|gruppeleder|johtaja|队长|隊長|リーダー|파티장|리더|قائد/i;
+const LEADER_EN = /(make|promote|transfer|give|set|pass|hand).{0,30}(leader(?!board)|captain)/i;
+const CONFIRM = /^(confirm|yes|ok|transfer|promote|bestätigen|ja|confirmer|oui|confirmar|s[ií]|sim|conferma|potwierdź|tak|подтвердить|да|підтвердити|так|onayla|evet|potvrdit|ano|bekräfta|bekræft|vahvista|确认|確認|はい|확인|تأكيد)$/i;
+// Gehört das Element zu einem Fenster, in dem der Name dieses Spielers steht? (row = seine Zeile im Party-Panel)
+function aboutPlayer(el, name, row) {
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (box.contains(row)) return false;      // schon die ganze Seite, kein eigenes Fenster
+    if ((box.textContent || "").toLowerCase().includes(name.toLowerCase())) return true;
+  }
+  return false;
+}
+// Wartet, bis ein Element nicht mehr animiert wird und an seiner Mitte wirklich anklickbar ist
+async function settled(el, timeout = 3000) {
+  const end = Date.now() + timeout;
+  let last = "", same = 0;
+  while (Date.now() < end) {
+    const r = el.getBoundingClientRect();
+    const pos = [r.left, r.top, r.width, r.height].map(Math.round).join();
+    const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    same = pos === last && pt && el.contains(pt) ? same + 1 : 0;
+    if (same >= 2) return true;
+    last = pos;
+    await sleep(100);
+  }
+  return false;
+}
+function leaderItems() {
+  const ok = (el, re) => {
+    const t = (el.textContent || "").trim() || el.getAttribute("aria-label") || "";
+    return visible(el) && t.length <= 50 && re.test(t);
+  };
+  const found = [...document.querySelectorAll(MENU_ITEM)].filter((el) => ok(el, LEADER_WORD));
+  // Einträge ohne Button-/Menü-Kennzeichnung nur mit eindeutigem englischem Text
+  const all = found.length ? found : [...document.querySelectorAll("div, span")].filter((el) => ok(el, LEADER_EN));
+  return all.filter((el) => ![...el.querySelectorAll("*")].some((c) => all.includes(c)));
+}
+
+// Macht den gewählten Spieler zum Party-Leader. Wird erst aufgerufen, wenn er in der neuen Lobby ist.
+async function makeLeader(name) {
+  log("Party-Leader soll werden:", name);
+  // 1) Zeile des Spielers im Party-Panel finden, das Panel bei Bedarf wieder öffnen
+  let row = await waitFor(() => findPartyRow(name), 3000, 200);
+  if (!row) { await openPartyChat(); row = await waitFor(() => findPartyRow(name), 5000, 200); }
+  if (!row) { log("Zeile von", name, "im Party-Panel nicht gefunden – Leader nicht gewechselt."); return false; }
+
+  // 2) Spieler anklicken und im neu erschienenen Menü den Leader-Eintrag suchen
   const added = [];
   const mo = new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) added.push(n); })));
   mo.observe(document.body, { childList: true, subtree: true });
-  const LEADER = /(make|promote|transfer|give|set|pass|hand).{0,30}(leader|lead|captain|owner)|^\s*(party )?leader\s*$/i;
-  const findItem = () => findDeep(LEADER, "button, [role=menuitem], [role=button], li, a, div, span", "first", 50);
-  await trustedClick(row);
-  let item = await waitFor(findItem, 1500, 80);
-  if (!item) {      // evtl. erscheint beim Darüberfahren ein "..."-Button in der Zeile
-    const more = [...row.querySelectorAll("button, [role=button]")].filter(visible).pop();
-    if (more) { await trustedClick(more); item = await waitFor(findItem, 1500, 80); }
+  const before = new Set(leaderItems());        // was schon vorher da war, gehört nicht zum Menü dieses Spielers
+  const findItem = () => row && leaderItems().find((el) => row.contains(el) || (!before.has(el) && aboutPlayer(el, name, row)));
+  const BUTTONS = "button, [role=button]";
+  let item = findItem();
+  // Nur die Zeile selbst anklicken, nie das Profilbild: dort sitzt bei offenen Einladungen das X zum Abbrechen
+  for (let i = 0; i < 2 && !item; i++) {
+    row = findPartyRow(name);
+    if (!row) break;
+    await trustedClick(row);
+    item = await waitFor(findItem, 2500, 80);
   }
   mo.disconnect();
   if (!item) {
@@ -857,16 +1008,34 @@ async function makeLeader(name) {
     detachDebugger();
     return false;
   }
-  log("Klicke:", (item.textContent || "").trim());
-  await trustedClick(item.closest("button, [role=menuitem], [role=button], li, a") || item);
-  // Evtl. Bestätigungsdialog
-  const confirm = await waitFor(() => findDeep(/^\s*(confirm|yes|ok|transfer|make leader|promote)\s*$/i, "button, [role=button]", "last", 30), 1500, 80);
-  if (confirm) { await trustedClick(confirm); log("Bestätigt."); }
+  log("Klicke:", (item.textContent || item.getAttribute("aria-label") || "").trim());
+  const itemEl = item.closest(MENU_ITEM) || item;
+  // Direkt darunter steht "Remove from party": nur klicken, wenn der Eintrag ruhig steht und wirklich getroffen wird
+  if (!(await settled(itemEl))) { log("Leader-Eintrag ist verdeckt oder bewegt sich – nicht geklickt."); detachDebugger(); return false; }
+  await trustedClick(itemEl);
+
+  // 3) Fenster "Make <Spieler> the new party leader" mit Confirm bestätigen
+  const findConfirm = () => [...document.querySelectorAll(BUTTONS)].find((el) =>
+    visible(el) && !el.disabled && CONFIRM.test((el.textContent || "").trim()) && aboutPlayer(el, name, row));
+  let ok = false;
+  if (!(await waitFor(findConfirm, 8000, 100))) log("Bestätigungsfenster ist nicht erschienen.");
+  else {
+    for (let i = 1; i <= 3 && !ok; i++) {
+      const btn = findConfirm();
+      if (btn && (await settled(btn))) {
+        log("Klicke Confirm, Versuch", i);
+        await trustedClick(btn);
+      }
+      ok = !!(await waitFor(() => !findConfirm(), 3000, 100));
+    }
+    log(ok ? "Bestätigt." : "Bestätigungsfenster ist noch offen.");
+  }
   detachDebugger();
-  return true;
+  return ok;
 }
 
 async function run() {
+  try { log("Version", chrome.runtime.getManifest().version); } catch (e) { /* nur zur Info */ }
   watchButton();
   const state = JSON.parse(sessionStorage.getItem("bigLobbyState") || "null");
 
@@ -891,10 +1060,14 @@ async function run() {
       const leader = (loadSettings().leader || "").trim();
       if (leader && leader.toLowerCase() !== me && !members.some((n) => n.toLowerCase() === leader.toLowerCase())) members.push(leader);
       await inviteMembers(members);
+      await closeInvitePanel();
       let msg = "Convert Lobby done. Invited: " + members.join(", ");
       if (leader && leader.toLowerCase() !== me) {
-        const ok = await makeLeader(leader);
-        msg += ok ? "\nParty leader: " + leader : "\nCould not set party leader (" + leader + ") – details in the console (F12).";
+        if (!(await waitForJoined(leader))) msg += "\nParty leader not changed: " + leader + " has not joined.";
+        else {
+          const ok = await makeLeader(leader);
+          msg += ok ? "\nParty leader: " + leader : "\nCould not set party leader (" + leader + ") – details in the console (F12).";
+        }
       }
       alert(msg);
     } catch (e) {
@@ -979,12 +1152,13 @@ function addButton() {
       .sw i::after { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .15s; }
       .sw input:checked + i { background: #5b78c7; }
       .sw input:checked + i::after { transform: translateX(18px); }
-      .field { margin-top: 10px; }
+      .field { margin-top: 8px; }
       .field label { display: block; font-size: 12px; color: #a3adc2; margin-bottom: 4px; }
       .field input { width: 100%; background: #141b2e; color: #fff; border: 1px solid #2f3b57;
         border-radius: 6px; padding: 6px 8px; font-size: 12px; }
       .field input:focus { outline: 1px solid #8ea2d0; }
-      .err { min-height: 14px; margin-top: 4px; font-size: 11px; color: #ff8a8a; }
+      .field .head { display: flex; justify-content: space-between; align-items: baseline; }
+      .err { font-size: 11px; color: #ff8a8a; }
       .note { margin-top: 10px; font-size: 11px; color: #a3adc2; }
       .brand { margin-top: 5px; font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #8b97b0; }
       .btn { font-family: "Bebas Neue", Oswald, Impact, "Arial Narrow", sans-serif; font-size: 20px;
@@ -1001,9 +1175,8 @@ function addButton() {
         <div class="row"><span>Verification required</span><label class="sw"><input type="checkbox" id="verify" ${st.verify ? "checked" : ""}><i></i></label></div>
         <div class="row"><span>Voice required</span><label class="sw"><input type="checkbox" id="voice" ${st.voice ? "checked" : ""}><i></i></label></div>
         <div class="row"><span>Publish in Party Finder</span><label class="sw"><input type="checkbox" id="publish" ${st.publish ? "checked" : ""}><i></i></label></div>
-        <div class="field"><label for="club">Clubs</label>
+        <div class="field"><div class="head"><label for="club">Clubs</label><span class="err" id="clubErr"></span></div>
           <select id="club" style="width:100%"></select></div>
-        <div class="err" id="clubErr"></div>
         <div class="field"><label for="leader">Party leader</label>
           <select id="leader" style="width:100%"></select></div>
         <div class="brand" style="margin-top:8px">by EloBrothers</div>
@@ -1070,7 +1243,10 @@ function addButton() {
   setInterval(fillLeaders, 3000);
   root.querySelector(".wrap").addEventListener("mouseenter", fillLeaders);
   leaderEl.onchange = () => { st.leader = leaderEl.value; saveSettings(st); };
-  root.getElementById("go").onclick = () => startBigLobby();
+  root.getElementById("go").onclick = () => {
+    if (joinWait) { joinWait.stop = true; return; }   // läuft noch das Warten auf den neuen Leader: nur abbrechen
+    startBigLobby();
+  };
   document.body.appendChild(host);
 }
 
