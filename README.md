@@ -1,69 +1,97 @@
-# Elo Brothers Convert Lobby – by Elobrother taiZen
+<p align="center">
+  <img src="docs/banner.png" alt="Elo Brothers Convert Lobby: turn your CS2 party into a lobby in your club" width="100%">
+</p>
 
-Chrome extension (Manifest V3) for CS2 on faceit.com. One click turns your current party into a lobby in the club you choose and invites your teammates. It also adds useful details to the matchroom.
+<p align="center">
+  <b>Chrome extension for CS2 on faceit.com.</b><br>
+  One click turns your party into a lobby in your club and invites your teammates.
+</p>
 
-<img src="docs/page-menu.png" alt="Convert Lobby button with its settings menu" width="270">
+<p align="center">
+  <a href="https://github.com/SaschaBorowski/convert-lobby/raw/main/download/elobrothers-convert-lobby.zip"><img src="docs/download.svg" alt="Download ZIP" width="240"></a>
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#update">Update</a> ·
+  <a href="#player-notes-and-backup">Notes backup</a> ·
+  <a href="PRIVACY.md">Privacy</a>
+</p>
 
 ## Features
 
-### Convert your party into a club lobby
+### Your party. Your club. One click.
+
+<img src="docs/club-lobby.png" alt="Convert Lobby button with its settings menu" width="100%">
 
 Click the logo button on faceit.com and the extension:
 
 1. reads the players of your current party,
-2. creates a new party in the chosen club with your settings (skill level, verification, voice, Party Finder),
-3. invites the previous players,
-4. optionally makes a chosen player party leader as soon as that player has joined.
+2. creates a new party in your club with your settings (skill level, verification, voice, Party Finder),
+3. invites your teammates,
+4. makes a player of your choice party leader as soon as they have joined, if you want that.
 
-Hover the button to choose your club and change the settings. The extension does not start until you have chosen a club. You can drag the button anywhere in the window. While the extension waits for the new party leader to join (up to 10 minutes), click the button to stop waiting and keep the current leader.
+Hover the button to choose your club and change the settings. You can drag the button anywhere in the window. While it waits for the new party leader (up to 10 minutes), click it to stop waiting and keep the current leader.
 
-### Matchroom overlay
+### Know who you play with
 
-- **Average kills** and **average damage per round (ADR)** of the last 20 matches below each player name, coloured from red to green
+<img src="docs/matchroom.png" alt="Matchroom with average kills, ADR, country flags and coloured party lines" width="100%">
+
+- **Average kills** and **damage per round (ADR)** of the last 20 matches, coloured from red to green
 - **Country flags** next to the player names
-- **Player notes**: your own private notes on other players, shown again when you meet them in a later match
-- **Coloured party lines**, so you can see who queued together
+- **Coloured party lines** that show who queued together
 
-### Automation
+### Remember every player
 
-Both options are off by default.
+<img src="docs/player-notes.png" alt="Private note on a player in the matchroom" width="100%">
 
-- **Auto-accept match**: accepts a found match after 5 seconds. Keep a FACEIT tab open.
-- **Auto-copy server IP**: copies the connect command as soon as the match server is ready
+Write a private note on any other player. It shows up again when you meet them in a later match. Only you can see it.
 
-### Map Positions
-
-Write one text per map, for example the position you want to play. It is sent to your team chat once the map is decided. Leave a map empty to send nothing.
-
-## Options
+### More options
 
 Click the extension icon in the Chrome toolbar. Changes are saved automatically.
 
-<p>
-  <img src="docs/menu-home.png" alt="Options menu" width="200">
-  <img src="docs/menu-automation.png" alt="Automation options" width="200">
-  <img src="docs/menu-overlay.png" alt="Overlay options" width="200">
-  <img src="docs/menu-maps.png" alt="Map Positions options" width="200">
-</p>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/map-positions.png" alt="Map Positions options"></td>
+    <td width="50%"><img src="docs/automation.png" alt="Automation options"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Map Positions</b><br>Write one text per map. It goes to your team chat once the map is decided. Leave a map empty to send nothing.</td>
+    <td valign="top"><b>Automation</b><br>Accept found matches after 5 seconds and copy the server IP when the server is ready. Both are off until you switch them on. Keep a FACEIT tab open.</td>
+  </tr>
+</table>
 
 ## Install
 
-1. Download this repository (**Code > Download ZIP**) and unpack it.
-2. Open `chrome://extensions` and enable **Developer mode**.
-3. Click **Load unpacked** and select the `faceit-big-lobby` folder.
-4. Reload faceit.com.
+1. **[Download the ZIP](https://github.com/SaschaBorowski/convert-lobby/raw/main/download/elobrothers-convert-lobby.zip)** and unpack it into its own folder. Keep that folder, Chrome loads the extension from it.
+2. Open `chrome://extensions` and switch on **Developer mode** (top right).
+3. Click **Load unpacked** and select the folder.
+4. Reload faceit.com, hover the logo button and choose your club.
 
-**Update:** replace the files in the same folder, click the reload arrow of the extension on `chrome://extensions`, then reload faceit.com.
+## Update
+
+1. Download the new ZIP and replace the files in **the same folder**.
+2. Click the reload arrow of the extension on `chrome://extensions`.
+3. Reload faceit.com.
+
+> [!IMPORTANT]
+> Do not remove the extension and do not load it from another folder. Your player notes would be missing.
 
 ## Player notes and backup
 
-Notes are stored only in your browser. They survive updates, but removing the extension or loading it from another folder means starting without them. Save a backup first: extension icon > **Overlay** > **Back up or restore**. The backup file opens in any browser and lists your notes player by player.
+Notes are stored only in your browser. To save them as a file, click the extension icon, then **Overlay** > **Back up or restore**. The file opens in any browser and lists your notes player by player.
 
-## Languages
+<details>
+<summary><b>Languages</b></summary>
 
 The extension's own menus are in English. It is built to work with all 25 FACEIT page languages. English and German have been tested on the live site.
 
-## Permissions
+</details>
+
+<details>
+<summary><b>Permissions</b></summary>
 
 | Permission | Why it is needed |
 | --- | --- |
@@ -73,8 +101,10 @@ The extension's own menus are in English. It is built to work with all 25 FACEIT
 
 The extension runs only on `www.faceit.com` and talks only to FACEIT. See the [privacy policy](PRIVACY.md).
 
+</details>
+
 ## Credits
 
-Flag images: [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) (MIT, see `faceit-big-lobby/flags/LICENSE.txt`).
+Made by Elobrother taiZen. If you like it, you can [buy me a coffee](https://buymeacoffee.com/taizenn).
 
-This is an unofficial project and is not affiliated with FACEIT.
+Flag images: [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) (MIT, see [license](faceit-big-lobby/flags/LICENSE.txt)). This is an unofficial project and is not affiliated with FACEIT.
