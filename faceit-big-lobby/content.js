@@ -861,6 +861,29 @@ const MENU_ITEM = "button, [role=menuitem], [role=button], li, a";
 const LEADER_WORD = /leader(?!board)|captain|anführer|gruppenleiter|partyleiter|kapitän|kapitan|kapitán|capit[aá]n|capitão|capitano|capitaine|chef d[eu]|l[ií]der|лидер|лідер|капитан|капітан|ledare|gruppeleder|johtaja|队长|隊長|リーダー|파티장|리더|قائد/i;
 const LEADER_EN = /(make|promote|transfer|give|set|pass|hand).{0,30}(leader(?!board)|captain)/i;
 const CONFIRM = /^(confirm|yes|ok|transfer|promote|bestätigen|ja|confirmer|oui|confirmar|s[ií]|sim|conferma|potwierdź|tak|подтвердить|да|підтвердити|так|onayla|evet|potvrdit|ano|bekräfta|bekræft|vahvista|确认|確認|はい|확인|تأكيد)$/i;
+// Gehört das Element zu einem Fenster, in dem der Name dieses Spielers steht? (row = seine Zeile im Party-Panel)
+function aboutPlayer(el, name, row) {
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (box.contains(row)) return false;      // schon die ganze Seite, kein eigenes Fenster
+    if ((box.textContent || "").toLowerCase().includes(name.toLowerCase())) return true;
+  }
+  return false;
+}
+// Wartet, bis ein Element nicht mehr animiert wird und an seiner Mitte wirklich anklickbar ist
+async function settled(el, timeout = 3000) {
+  const end = Date.now() + timeout;
+  let last = "", same = 0;
+  while (Date.now() < end) {
+    const r = el.getBoundingClientRect();
+    const pos = [r.left, r.top, r.width, r.height].map(Math.round).join();
+    const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    same = pos === last && pt && el.contains(pt) ? same + 1 : 0;
+    if (same >= 2) return true;
+    last = pos;
+    await sleep(100);
+  }
+  return false;
+}
 function leaderItems() {
   const ok = (el, re) => {
     const t = (el.textContent || "").trim() || el.getAttribute("aria-label") || "";
@@ -885,7 +908,7 @@ async function makeLeader(name) {
   const mo = new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) added.push(n); })));
   mo.observe(document.body, { childList: true, subtree: true });
   const before = new Set(leaderItems());        // was schon vorher da war, gehört nicht zum Menü dieses Spielers
-  const findItem = () => leaderItems().find((el) => !before.has(el) || row.contains(el));
+  const findItem = () => leaderItems().find((el) => row.contains(el) || (!before.has(el) && aboutPlayer(el, name, row)));
   const BUTTONS = "button, [role=button]";
   const targets = [
     () => row,
@@ -914,14 +937,29 @@ async function makeLeader(name) {
     return false;
   }
   log("Klicke:", (item.textContent || item.getAttribute("aria-label") || "").trim());
-  const buttonsBefore = new Set(document.querySelectorAll(BUTTONS));
-  await trustedClick(item.closest(MENU_ITEM) || item);
-  // Evtl. Bestätigungsdialog: nur Buttons, die erst durch den Klick erschienen sind
-  const confirm = await waitFor(() => [...document.querySelectorAll(BUTTONS)].filter((el) =>
-    !buttonsBefore.has(el) && visible(el) && (CONFIRM.test((el.textContent || "").trim()) || leaderItems().includes(el))).pop(), 1500, 80);
-  if (confirm) { await trustedClick(confirm); log("Bestätigt."); }
+  const itemEl = item.closest(MENU_ITEM) || item;
+  // Direkt darunter steht "Remove from party": nur klicken, wenn der Eintrag ruhig steht und wirklich getroffen wird
+  if (!(await settled(itemEl))) { log("Leader-Eintrag ist verdeckt oder bewegt sich – nicht geklickt."); detachDebugger(); return false; }
+  await trustedClick(itemEl);
+
+  // 3) Fenster "Make <Spieler> the new party leader" mit Confirm bestätigen
+  const findConfirm = () => [...document.querySelectorAll(BUTTONS)].find((el) =>
+    visible(el) && !el.disabled && CONFIRM.test((el.textContent || "").trim()) && aboutPlayer(el, name, row));
+  let ok = false;
+  if (!(await waitFor(findConfirm, 8000, 100))) log("Bestätigungsfenster ist nicht erschienen.");
+  else {
+    for (let i = 1; i <= 3 && !ok; i++) {
+      const btn = findConfirm();
+      if (btn && (await settled(btn))) {
+        log("Klicke Confirm, Versuch", i);
+        await trustedClick(btn);
+      }
+      ok = !!(await waitFor(() => !findConfirm(), 3000, 100));
+    }
+    log(ok ? "Bestätigt." : "Bestätigungsfenster ist noch offen.");
+  }
   detachDebugger();
-  return true;
+  return ok;
 }
 
 async function run() {
