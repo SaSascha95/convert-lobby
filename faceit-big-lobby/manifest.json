@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Convert Lobby – EloBrothers",
-  "version": "0.1.54",
-  "description": "One click: create a Big Lobby in your club and invite your whole party.",
+  "name": "Elo Brothers Convert Lobby",
+  "version": "0.1.55",
+  "description": "Turn your CS2 party into a lobby in your club with one click. Plus stats, flags and private notes in the FACEIT matchroom.",
   "permissions": [
     "storage",
     "debugger",
@@ -58,7 +58,7 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "Convert Lobby",
+    "default_title": "Elo Brothers Convert Lobby",
     "default_popup": "popup.html"
   }
 }

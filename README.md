@@ -1,12 +1,12 @@
-# Convert Lobby – by Elobrother taiZen
+# Elo Brothers Convert Lobby – by Elobrother taiZen
 
-Chrome extension (Manifest V3) for CS2 on faceit.com. One click turns your current party into a Big Lobby in the club you choose and invites your teammates. It also adds useful details to the matchroom.
+Chrome extension (Manifest V3) for CS2 on faceit.com. One click turns your current party into a lobby in the club you choose and invites your teammates. It also adds useful details to the matchroom.
 
 <img src="docs/page-menu.png" alt="Convert Lobby button with its settings menu" width="270">
 
 ## Features
 
-### Convert your party into a Big Lobby
+### Convert your party into a club lobby
 
 Click the logo button on faceit.com and the extension:
 
@@ -71,7 +71,7 @@ The extension's own menus are in English. It is built to work with all 25 FACEIT
 | `debugger` | Performs real mouse clicks on faceit.com. Chrome shows a "debugging" bar while this runs. |
 | `clipboardWrite` | Copies the server IP |
 
-The extension runs only on `www.faceit.com` and talks only to FACEIT.
+The extension runs only on `www.faceit.com` and talks only to FACEIT. See the [privacy policy](PRIVACY.md).
 
 ## Credits
 
