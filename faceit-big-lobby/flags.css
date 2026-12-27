@@ -1,0 +1,16 @@
+/* Matchroom: Flagge zwischen Spielerbild (60px breit) und Name. Das Bild setzt flags.js. */
+.convert-lobby-flag {
+  position: absolute;
+  z-index: 1;
+  left: 66px;
+  top: 50%;
+  width: 16px;
+  height: 11px;
+  border-radius: 2px;
+  object-fit: cover;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+/* Name, Werte und Notiz rücken gemeinsam ein Stück nach rechts, damit die Flagge Platz hat */
+:has(> .convert-lobby-flag) [class*="NamesContainer"] { padding-left: 12px; }
+:has(> .convert-lobby-flag) > .convert-lobby-note { padding-left: 29px; }

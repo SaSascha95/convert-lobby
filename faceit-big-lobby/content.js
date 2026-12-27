@@ -4,28 +4,27 @@
 // passe die Werte im CONFIG-Block an.
 
 const CONFIG = {
-  CLUB_URL: "https://www.faceit.com/en/club/3827428c-ade0-488c-8099-3edfd3e19166/parties",
   LEVEL: 10,
-  TEXT_CREATE: /^\s*create\s*$/i,          // Button "Create" auf der Club-Seite
-  TEXT_CONFIRM: /^\s*(create|confirm|save|start)( party| lobby)?\s*$/i, // Bestätigen im Dialog
+  TEXT_CREATE: uiText(/^\s*create\s*$/i, "is", "create"),          // Button "Create" auf der Club-Seite
+  TEXT_CONFIRM: uiText(/^\s*(create|confirm|save|start)( party| lobby)?\s*$/i, "is", "create", "createParty", "confirm", "save"), // Bestätigen im Dialog
   TEXT_PUBLISH: /publish/i,                // Schalter "Publish in Party Finder"
-  TEXT_INVITE: /^\s*invite\s*$/i,          // Einladen-Button
+  TEXT_INVITE: uiText(/^\s*invite\s*$/i, "is", "invite"),          // Einladen-Button
   TEXT_INTENTS: /intents?/i,       // Reiter "Intents" im Create-Dialog
   TEXT_SAVE: /^\s*save\s*$/i,
-  TEXT_OPEN_PARTY: /open party|^\s*chat\s*$/i, // Chatfenster / Open Party
-  TEXT_INVITE_TO_PARTY: /invite to party/i,
+  TEXT_OPEN_PARTY: uiText(/open party|^\s*chat\s*$/i, "is", "openParty", "chat"), // Chatfenster / Open Party
+  TEXT_INVITE_TO_PARTY: uiText(/invite to party/i, "has", "inviteToParty"),
+  TEXT_SKILL: uiText(/^\s*skill level\s*$/i, "is", "skillLevel"),   // Überschrift im Create-Dialog
   MY_NICKNAME: ""                          // Optional: dein Faceit-Nickname, wird nie eingeladen
 };
 
-const DEFAULT_CLUB_URL = "https://www.faceit.com/en/club/3827428c-ade0-488c-8099-3edfd3e19166/parties";
-const DEFAULT_CLUB_ID = DEFAULT_CLUB_URL.match(/\/club\/([\w-]+)/)[1];
+// Gewählter Club des Nutzers, "" = noch keiner gewählt
 const getClubId = () => {
   const saved = localStorage.getItem("bigLobbyClubId");
   if (saved) return saved;
   const old = (localStorage.getItem("bigLobbyClubUrl") || "").match(/\/club\/([\w-]+)/); // alter Link-Eintrag
-  return old ? old[1] : DEFAULT_CLUB_ID;
+  return old ? old[1] : "";
 };
-const getClubUrl = () => "https://www.faceit.com/en/club/" + getClubId() + "/parties";
+const getClubUrl = () => "https://www.faceit.com/" + (urlLang() || "en") + "/club/" + getClubId() + "/parties";
 
 // Clubs aus der linken Seitenleiste ("Clubs"-Bereich) lesen und merken
 const loadClubs = () => {
@@ -38,14 +37,16 @@ const loadClubs = () => {
   } catch (e) { return []; }
 };
 
+const TEXT_CLUBS = uiText(/^\s*Clubs\s*$/, "is", "clubs");
+const TEXT_DISCOVER = uiText(/discover/i, "has", "discover");
 // Nur der Bereich "Clubs" in der linken Seitenleiste (Überschrift "Clubs" ... bis "Discover") zählt
 function clubsSection() {
   const head = [...document.querySelectorAll("div, span, p, h1, h2, h3, h4, a, button")].find((el) =>
-    visible(el) && el.children.length <= 2 && (el.textContent || "").trim() === "Clubs" && el.getBoundingClientRect().left < 320);
+    visible(el) && el.children.length <= 2 && TEXT_CLUBS.test(el.textContent) && sideOffset(el) < 320);
   if (!head) return null;
   let c = head;
   for (let i = 0; i < 8 && c; i++, c = c.parentElement) {
-    if (c.querySelector('a[href*="/club/"]') && /discover/i.test(c.textContent || "")) return c;
+    if (c.querySelector('a[href*="/club/"]') && TEXT_DISCOVER.test(c.innerText || c.textContent)) return c;
   }
   return null;
 }
@@ -55,18 +56,20 @@ const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // Bekannte Nutzer (Nickname in Kleinbuchstaben -> Nutzer-ID). Wird nur verwendet, wenn der Nickname zur Seite passt.
 let lastApiFetch = 0;
 
+const TEXT_STATUS = uiText(/^(online|offline|away|playing)/i, "starts", "online", "offline");
 // Eigener Nickname: Profil-Link bzw. Name unten links in der Seitenleiste
 function myNickname() {
   const links = [...document.querySelectorAll('a[href*="/players/"]')]
-    .filter((a) => visible(a) && a.getBoundingClientRect().left < 260)
+    .filter((a) => visible(a) && sideOffset(a) < 260)
     .sort((x, y) => y.getBoundingClientRect().top - x.getBoundingClientRect().top);
   const m = links[0] && (links[0].getAttribute("href") || "").match(/\/players\/([^/?#]+)/);
   if (m) return decodeURIComponent(m[1]);
   // Fallback: Block unten links mit "Name" und darunter "Online"/"Offline"
   const box = [...document.querySelectorAll("div, a, button")].filter((el) => {
     const r = el.getBoundingClientRect();
-    return visible(el) && r.left < 260 && r.top > window.innerHeight - 160 && r.height < 90 &&
-      /^[^\n]{2,32}\n(online|offline|away|playing)/i.test((el.innerText || "").trim());
+    return visible(el) && sideOffset(el) < 260 && r.top > window.innerHeight - 160 && r.height < 90 &&
+      /^[^\n]{2,32}\n/.test((el.innerText || "").trim()) &&
+      TEXT_STATUS.test((el.innerText || "").trim().split("\n").slice(1).join("\n").trim());
   }).sort((x, y) => x.getBoundingClientRect().height - y.getBoundingClientRect().height)[0];
   return box ? box.innerText.trim().split("\n")[0].trim() : null;
 }
@@ -133,7 +136,7 @@ function readClubLink(a) {
   if (!m) return null;
   const name = ((a.innerText || a.textContent || "").split("\n").map((x) => x.trim()).filter(Boolean)[0] || "")
     .replace(/\s+\d+$/, "").trim();
-  if (!name || /^(discover|clubs?|parties)$/i.test(name)) return null;
+  if (!name || /^(discover|clubs?|parties)$/i.test(name) || TEXT_CLUBS.test(name) || phrases("discover").includes(normText(name))) return null;
   return { id: m[1], name: name.slice(0, 40) };
 }
 // Alle Club-Links unterhalb von root: Map id -> { name, el }
@@ -172,9 +175,9 @@ function scanClubs(extra = []) {
 let clubsExpanded = false;
 const findMore = () =>
   [...document.querySelectorAll("button[aria-haspopup]")].find(
-    (b) => visible(b) && /^\+?\d+\s+(more|mehr)$/i.test((b.textContent || "").trim())) ||
+    (b) => visible(b) && /^\+?\d+\s*\+?\s*(more|mehr|ещё|еще)$/i.test((b.textContent || "").trim())) ||
   [...document.querySelectorAll("div, span, a, button, li")].find(
-    (el) => visible(el) && /^\+?\d+\s+(more|mehr)$/i.test((el.textContent || "").trim()) && el.children.length <= 2);
+    (el) => visible(el) && /^\+?\d+\s*\+?\s*(more|mehr|ещё|еще)$/i.test((el.textContent || "").trim()) && el.children.length <= 2);
 // Sichtbares Dialog-Fenster der Seite (ohne das Plugin-Menü)
 const getDialog = () => [...document.querySelectorAll('[role="dialog"]')].find(
   (d) => visible(d) && !d.closest("#big-lobby-host"));
@@ -207,7 +210,7 @@ async function closeClubsPopup(newEls, baseline, toggleEl, trusted, trigger) {
     [br.left + 20, br.bottom + 40], [window.innerWidth - 12, window.innerHeight / 2]];
   for (const [x, y] of pts) {
     if (x < 2 || y < 2 || x > window.innerWidth - 2 || y > window.innerHeight - 2) continue;
-    const t = document.elementFromPoint(x, y);
+    const t = pageElementAt(x, y);
     if (!t || isInteractive(t) || (box && box.contains(t))) continue;
     realClick(t);
     if (await waitFor(isClosed, 500, 50)) { log("Club-Fenster geschlossen (Klick ins Leere)"); return true; }
@@ -303,6 +306,8 @@ async function expandClubsInner(tries = 1) {
   return false;
 }
 
+const VERSION = (() => { try { return chrome.runtime.getManifest().version; } catch (e) { return "0"; } })();
+const versionNumber = (v) => String(v || "0").split(".").reduce((n, x) => n * 1000 + (Number(x) || 0), 0);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log("[Big Lobby]", ...a);
 
@@ -354,6 +359,19 @@ function findDeep(regex, selector = "button, [role=button], [role=tab], a, li, d
   return pick === "last" ? deepest[deepest.length - 1] : deepest[0];
 }
 
+// Der Plugin-Button ist verschiebbar und kann über Faceit-Elementen liegen: für die Klicks des Plugins durchlässig machen
+let passThrough = 0;
+function setPassThrough(on) {
+  passThrough += on ? 1 : -1;
+  const host = document.getElementById("big-lobby-host");
+  if (host) host.style.pointerEvents = passThrough > 0 ? "none" : "";
+}
+// Faceit-Element an dieser Stelle, auch wenn der Plugin-Button darüber liegt
+function pageElementAt(x, y) {
+  setPassThrough(true);
+  try { return document.elementFromPoint(x, y); } finally { setPassThrough(false); }
+}
+
 function realClick(el) {
   const r = el.getBoundingClientRect();
   const o = { bubbles: true, cancelable: true, view: window, button: 0,
@@ -368,6 +386,7 @@ function realClick(el) {
 
 // Echter Mausklick über das Hintergrund-Skript (Chrome-Debugger); Fallback: künstlicher Klick
 function trustedClick(el) {
+  setPassThrough(true);
   return new Promise((resolve) => {
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
     const r = el.getBoundingClientRect();
@@ -381,23 +400,25 @@ function trustedClick(el) {
         resolve();
       });
     } catch (e) { realClick(el); resolve(); }
-  });
+  }).finally(() => setPassThrough(false));
 }
 // Echtes Mausrad über der Position (x, y) drehen (positiv = nach unten scrollen)
 function wheelAt(x, y, deltaY) {
+  setPassThrough(true);
   return new Promise((resolve) => {
     try {
       chrome.runtime.sendMessage({ type: "wheel", x, y, deltaY }, () => { void chrome.runtime.lastError; resolve(); });
     } catch (e) { resolve(); }
-  });
+  }).finally(() => setPassThrough(false));
 }
 // Echter Mausklick an einer Bildschirmposition (z. B. ins Leere neben die Seitenleiste)
 function trustedClickXY(x, y) {
+  setPassThrough(true);
   return new Promise((resolve) => {
     try {
       chrome.runtime.sendMessage({ type: "click", x: Math.round(x), y: Math.round(y) }, () => { void chrome.runtime.lastError; resolve(); });
     } catch (e) { resolve(); }
-  });
+  }).finally(() => setPassThrough(false));
 }
 const detachDebugger = () => { try { chrome.runtime.sendMessage({ type: "detach" }, () => void chrome.runtime.lastError); } catch (e) {} };
 
@@ -412,7 +433,7 @@ async function clickText(regex, label, opts = {}) {
 
 // Wartet auf das "What's your vibe"-Fenster und klickt oben rechts auf das X
 async function closeDialog() {
-  const heading = await waitFor(() => findDeep(/what.?s your vibe/i, "h1, h2, h3, h4, div, span, p", "first", 60), 25000);
+  const heading = await waitFor(() => findDeep(uiText(/what.?s your vibe/i, "has", "vibe"), "h1, h2, h3, h4, div, span, p", "first", 60), 25000);
   if (!heading) { log("Vibe-Fenster nicht erschienen – mache ohne Schließen weiter."); return; }
   log("Vibe-Fenster erkannt");
   // Container des Fensters: nach oben gehen, bis Buttons enthalten sind
@@ -428,12 +449,12 @@ async function closeDialog() {
     const a = x.getBoundingClientRect(), c = y.getBoundingClientRect();
     return (a.top - c.top) || (c.right - a.right);
   })[0];
-  const x = topRight(iconOnly.length ? iconOnly : buttons.filter((b) => /close|schlie/i.test(b.getAttribute("aria-label") || "")));
+  const x = topRight(iconOnly.length ? iconOnly : buttons.filter((b) => uiText(/close|schlie/i, "has", "close").test(b.getAttribute("aria-label") || "")));
   if (x) {
     realClick(x);
     log("Vibe-Fenster mit X geschlossen");
   } else {
-    const ignore = buttons.find((b) => /^\s*ignore\s*$/i.test(b.textContent || ""));
+    const ignore = buttons.find((b) => uiText(/^\s*ignore\s*$/i, "is", "ignore").test(b.textContent || ""));
     if (ignore) { realClick(ignore); log("Vibe-Fenster mit IGNORE geschlossen"); }
     else {
       [document.activeElement, document, document.body].forEach((t) =>
@@ -451,7 +472,7 @@ const chatOpen = () => findSearchInput() || findDeep(CONFIG.TEXT_INVITE, undefin
 async function openPartyChat() {
   if (chatOpen()) { log("Party-Chat ist schon offen"); return true; }
 
-  const voice = await waitFor(() => findDeep(/^\s*voice\s*$/i, "div, span, p, button", "first", 12), 20000);
+  const voice = await waitFor(() => findDeep(uiText(/^\s*voice\s*$/i, "is", "voice"), "div, span, p, button", "first", 20), 20000);
   if (!voice) { log("Party-Widget ('Voice') nicht gefunden."); return false; }
   const vr = voice.getBoundingClientRect();
 
@@ -462,13 +483,14 @@ async function openPartyChat() {
     if (r.top < vr.top - 20 && box.querySelectorAll("button, [role=button], a").length >= 3) break;
   }
 
-  const BAD = /leave|disband|kick|mute|call|voice|mic|headphone|deafen|settings/i;
+  const BAD = uiText(/leave|disband|kick|mute|call|voice|mic|headphone|deafen|settings/i, "has", "bad", "voice");
   const label = (el) => (el.getAttribute("aria-label") || "") + " " + (el.getAttribute("title") || "");
   const isBtn = (el) => visible(el) && !BAD.test(label(el));
 
+  const CHAT = uiText(/chat|message|party/i, "has", "chat", "message", "party");
   // 1) Buttons, die nach Chat/Message/Party benannt sind (überall auf der Seite)
   const named = [...document.querySelectorAll("button, [role=button], a")]
-    .filter((el) => isBtn(el) && /chat|message|party/i.test(label(el)));
+    .filter((el) => isBtn(el) && CHAT.test(label(el)));
   // 2) Icon-Buttons oberhalb der Voice-Zeile (Mikro/Kopfhörer/Telefon liegen darin und sind ausgeschlossen)
   const icons = [...box.querySelectorAll("button, [role=button], a")]
     .filter((el) => isBtn(el) && !(el.textContent || "").trim() && el.getBoundingClientRect().bottom <= vr.top + 5)
@@ -491,18 +513,22 @@ async function openPartyChat() {
   return false;
 }
 
-// Liest die 5 Spielerkarten der Match-Seite (Namen stehen auf den Karten; leere Karten haben nur ein Plus)
-function readPartyCards() {
-  const box = [...document.querySelectorAll("div")].find((d) => {
-    if (d.children.length !== 5 || !visible(d)) return false;
+// Kasten mit den 5 Spielerkarten der Match-Seite. Rechts daneben kann als sechste Karte Werbung stehen.
+function partyCardBox() {
+  return [...document.querySelectorAll("div")].find((d) => {
+    if (d.children.length < 5 || d.children.length > 6 || !visible(d)) return false;
     return [...d.children].every((c) => {
       const r = c.getBoundingClientRect();
       return r.width >= 120 && r.width <= 450 && r.height >= 180;
     });
   });
+}
+// Namen auf den Spielerkarten (leere Karten haben nur ein Plus)
+function readPartyCards() {
+  const box = partyCardBox();
   if (!box) return [];
   const names = [];
-  for (const card of box.children) {
+  for (const card of [...box.children].slice(0, 5)) {
     const lines = (card.innerText || "").split("\n").map((l) => l.trim()).filter(Boolean);
     const name = lines.find((l) => l.length <= 32 && !/^[\d.,+\s]+$/.test(l));
     if (name) names.push(name);
@@ -530,6 +556,14 @@ function readPartyPanelNames() {
     names.push(t.split("\n")[0].trim());
   }
   return names;
+}
+
+// Wer ist gerade wirklich in der Party? null = auf dieser Seite nicht zu erkennen
+function currentParty() {
+  const me = (myNickname() || "").toLowerCase();
+  const names = isMatchmaking() && partyCardBox() ? readPartyCards() : readPartyPanelNames();
+  // Der eigene Name muss dabei sein, sonst ist es nicht die eigene Party oder sie lädt noch
+  return me && names.some((n) => n.toLowerCase() === me) ? names : null;
 }
 
 // --- Hilfen für die Level-Dropdowns ---
@@ -586,7 +620,7 @@ async function pickDropdown(control, value) {
       if (!(r.top >= cr.bottom - 4 || r.bottom <= cr.top + 4)) return false;
       if (Math.abs(r.top - cr.top) > 900) return false;
       // nur wirklich sichtbare Einträge (nicht vom Hintergrund oder abgeschnitten)
-      const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const pt = pageElementAt(r.left + r.width / 2, r.top + r.height / 2);
       if (!pt || !(el.contains(pt) || pt.contains(el))) return false;
       const k = Math.round(r.top);
       if (seen.has(k)) return false;
@@ -646,7 +680,7 @@ async function setSkillLevel(from, to) {
       };
       return [wrapperOf(ia, ib), wrapperOf(ib, ia)];
     }
-    const lab = findDeep(/^\s*skill level\s*$/i, "div, span, label, p", "first", 20);
+    const lab = findDeep(CONFIG.TEXT_SKILL, "div, span, label, p", "first", 40);
     if (!lab) return [];
     const lr = lab.getBoundingClientRect();
     // Felder = Kästen von ca. 150-340 px Breite direkt unter der Überschrift
@@ -665,7 +699,7 @@ async function setSkillLevel(from, to) {
     let [A, B] = getCtrls();
     if (!A || !B) {
       log("Skill-level-Dropdowns nicht gefunden.");
-      const l = findDeep(/^\s*skill level\s*$/i, "div, span, label, p", "first", 20);
+      const l = findDeep(CONFIG.TEXT_SKILL, "div, span, label, p", "first", 40);
       const root = l && l.parentElement && l.parentElement.parentElement;
       if (root) log("Struktur (bitte an Claude schicken):", root.outerHTML.slice(0, 1800));
       return;
@@ -706,28 +740,42 @@ async function setToggle(labelRe, want, name) {
 }
 
 // ---- Schritt 2: Lobby erstellen ----
+// "Create" in irgendeiner Faceit-Sprache, falls die Sprache der Seite falsch erkannt wurde
+const CREATE_WORDS = new Set(Object.values(FACEIT_TEXTS).flatMap((t) => t.create).map(normText));
+const CREATE_ANY = { test: (v) => CREATE_WORDS.has(normText(v)) };
 async function createLobby() {
-  const createBtn = await waitFor(() => findByText(CONFIG.TEXT_CREATE));
-  if (!createBtn) throw new Error('Button "Create" nicht gefunden');
+  setStatus("Creating lobby…");
+  // Die Level-Felder des Dialogs heißen in jeder Sprache gleich. Nur nutzen, wenn sie nicht schon vorher auf der Seite sind.
+  const levelField = () => !!document.querySelector('input[name="minSkillLevel"]');
+  const createBtn = await waitFor(() => findByText(CONFIG.TEXT_CREATE) || findByText(CREATE_ANY), 20000);
+  if (!createBtn) {
+    log("Create-Button nicht gefunden. Sprache:", pageLangs().join(", "), "| Buttons:", [...document.querySelectorAll("button, [role=button], a")]
+      .filter(visible).map((b) => (b.textContent || "").trim()).filter((t) => t && t.length <= 30).slice(0, 60).join(" | "));
+    throw new Error('"Create" button not found');
+  }
+  const fieldBefore = levelField();
   createBtn.click();
   await sleep(500);
 
   // Einstellungen aus dem Hover-Menü im Create-Dialog setzen
   const cfg = loadSettings();
-  const dialogReady = await waitFor(() => findDeep(/^\s*skill level\s*$/i, "div, span, label, p", "first", 20), 8000);
+  const dialogReady = await waitFor(() => (!fieldBefore && levelField()) || findDeep(CONFIG.TEXT_SKILL, "div, span, label, p", "first", 40), 8000);
   if (!dialogReady) log("Create-Dialog ('Skill level') nicht gefunden.");
+  const useField = !fieldBefore && levelField();
+  const skillText = () => !!findDeep(CONFIG.TEXT_SKILL, "div, span, label, p", "first", 40);
+  const useText = !useField || skillText();
   await sleep(700); // Dialog fertig aufbauen lassen
   await setSkillLevel(cfg.from, cfg.to);
-  await setToggle(/^\s*verification required/i, cfg.verify, "Verification required");
-  await setToggle(/^\s*voice required/i, cfg.voice, "Voice required");
-  await setToggle(/^\s*publish in party finder/i, cfg.publish, "Publish in Party Finder");
+  await setToggle(uiText(/^\s*verification required/i, "starts", "verification"), cfg.verify, "Verification required");
+  await setToggle(uiText(/^\s*voice required/i, "starts", "voiceRequired"), cfg.voice, "Voice required");
+  await setToggle(uiText(/^\s*publish in party finder/i, "starts", "publish"), cfg.publish, "Publish in Party Finder");
   await sleep(600);
 
   // Create im Dialog (das letzte "Create" im DOM ist das im Dialog) -> Intents -> Save
   for (let attempt = 1; attempt <= 3; attempt++) {
     await clickText(CONFIG.TEXT_CONFIRM, "Create (Dialog), Versuch " + attempt,
       { selector: "button, [role=button]", pick: "last", after: 100 });
-    const closed = await waitFor(() => !findDeep(/^\s*skill level\s*$/i, "div, span, label, p", "first", 20), 6000);
+    const closed = await waitFor(() => (useField && !levelField()) || (useText && !skillText()), 6000);
     if (closed) break;
     log("Dialog ist noch offen – versuche erneut.");
   }
@@ -735,17 +783,20 @@ async function createLobby() {
   await closeDialog();
 
   // Party-Chat öffnen
+  setStatus("Opening party…");
   const opened = await openPartyChat();
   if (!opened) await clickText(CONFIG.TEXT_OPEN_PARTY, "Open Party / Chat", { after: 1500 });
 }
 
 // ---- Schritt 3: Mitglieder einladen ----
+const TEXT_SEARCH = uiText(/search friends/i, "has", "searchFriends");
 const findSearchInput = () =>
-  [...document.querySelectorAll("input")].find((i) => visible(i) && /search friends/i.test(i.placeholder || ""));
+  [...document.querySelectorAll("input")].find((i) => visible(i) && TEXT_SEARCH.test(i.placeholder));
 
 async function inviteMembers(names) {
   for (const name of names) {
     log("Lade ein:", name);
+    setStatus("Inviting " + name + (names.length > 1 ? " (" + (names.indexOf(name) + 1) + "/" + names.length + ")" : "") + "…");
 
     // Invite-Panel ("Search friends") öffnen, falls es nicht schon offen ist
     let input = findSearchInput();
@@ -785,7 +836,7 @@ async function inviteMembers(names) {
       row = row.parentElement;
       if (row.contains(input)) break;
       const btns = [...row.querySelectorAll("button, [role=button]")].filter(visible);
-      rowBtn = btns.find((b) => CONFIG.TEXT_INVITE.test(b.textContent || "") || /invite/i.test(b.getAttribute("aria-label") || ""))
+      rowBtn = btns.find((b) => CONFIG.TEXT_INVITE.test(b.textContent || "") || uiText(/invite/i, "has", "invite", "inviteToParty").test(b.getAttribute("aria-label")))
         || btns.filter((b) => !(b.textContent || "").trim() || /^\s*\+\s*$/.test(b.textContent))
               .sort((x, y) => y.getBoundingClientRect().right - x.getBoundingClientRect().right)[0];
     }
@@ -807,7 +858,7 @@ async function inviteMembers(names) {
 // Liegt das Element an seiner Mitte wirklich vorne (nicht hinter einem anderen Fenster)?
 function onTop(el) {
   const r = el.getBoundingClientRect();
-  const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const pt = pageElementAt(r.left + r.width / 2, r.top + r.height / 2);
   return !!pt && el.contains(pt);
 }
 // Schließt das Fenster "Invite / Search friends" über das X in seiner Kopfzeile.
@@ -827,7 +878,7 @@ async function closeInvitePanel() {
     return [...new Set([...panel.querySelectorAll("button, [role=button], svg")].map((el) => el.closest("button, [role=button]") || el))]
       .filter((el) => {
         const r = el.getBoundingClientRect();
-        return visible(el) && panel.contains(el) && /^(close|schließen)?$/i.test((el.textContent || "").trim()) &&
+        return visible(el) && panel.contains(el) && uiText(/^(close|schließen)?$/i, "is", "close").test((el.textContent || "").trim()) &&
           r.bottom <= ir.top + 5 && r.left >= ir.left + ir.width / 2 && onTop(el);
       }).sort((x, y) => y.getBoundingClientRect().right - x.getBoundingClientRect().right)[0];
   };
@@ -842,16 +893,19 @@ async function closeInvitePanel() {
 }
 
 // ---- Ablauf über Seitenwechsel hinweg ----
-const PENDING = /\b(pending|invited|invite sent|waiting)\b/i;
+const PENDING = uiText(/\b(pending|invited|invite sent|waiting)\b/i, "has", "pending");
 // Offene Einladung: Das Profilbild ist abgedunkelt und in seiner Mitte liegt ein Ring mit X (bricht die Einladung ab).
 // Sobald der Spieler angenommen hat, ist das Bild normal zu sehen. Der Name sieht in beiden Fällen gleich aus.
 function isPendingRow(row, name) {
   // Sicherster Beleg für den Beitritt: "<Name> joined the party" im Party-Chat
+  const joinedTexts = phrases("joined").map((p) => p.replace("{member}", "").trim());
   const joined = [...document.querySelectorAll("div, span, p")].some((el) => {
     const t = (el.textContent || "").trim().toLowerCase();
-    return t.length < name.length + 40 && t.startsWith(name.toLowerCase()) && /^\s*joined the party/.test(t.slice(name.length));
+    return t.length < name.length + 40 && t.startsWith(name.toLowerCase()) && joinedTexts.some((j) => normText(t.slice(name.length)).startsWith(j));
   });
   if (joined) return false;
+  // Faceits eigener Knopf zum Abbrechen einer offenen Einladung
+  if (row.querySelector('[data-testid^="cancel-party-invite-"]')) return true;
   const rest = (row.innerText || "").split("\n").filter((l) => l.trim().toLowerCase() !== name.toLowerCase()).join("\n");
   if (PENDING.test(rest)) return true;
   const rr = row.getBoundingClientRect();
@@ -885,7 +939,7 @@ function findAnyRow(name, evenIfCovered = false) {
     if (r.left >= 320) return false;
     if (evenIfCovered) return true;
     // nur, was wirklich vorne liegt (nicht die Seitenleiste hinter dem Party-Fenster)
-    const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const pt = pageElementAt(r.left + r.width / 2, r.top + r.height / 2);
     return !!pt && (el.contains(pt) || pt.contains(el));
   });
   const leaf = hits.find((el) => ![...el.children].some((c) => hits.includes(c)));
@@ -899,11 +953,47 @@ function findAnyRow(name, evenIfCovered = false) {
   return row;
 }
 
-// Beschriftung des Plugin-Buttons (null = normal)
-function setButtonText(text) {
+// Status auf dem Plugin-Button: Ladekreis und was das Plugin gerade macht (null = fertig, wieder "Convert Lobby")
+let statusText = null, statusHint = "", statusDone = false;   // statusDone: nur eine Meldung, ohne Ladekreis
+function setStatus(text, hint = "", done = false) {
+  if (text !== statusText) log("Status:", text || "fertig");
+  statusText = text; statusHint = hint; statusDone = done;
+  renderStatus();
+}
+function renderStatus() {
   const host = document.getElementById("big-lobby-host");
   const btn = host && host.shadowRoot && host.shadowRoot.getElementById("go");
-  if (btn) btn.textContent = text || "Convert Lobby";
+  if (!btn) return;
+  if (statusText) {
+    const box = btn.querySelector(".status");
+    const label = box.querySelector(".label"), hint = box.querySelector(".hint");
+    // Neue Meldung: die alte weich ausblenden. Zählt nur eine Zahl herunter, still austauschen.
+    const shape = (t) => t.replace(/\d+/g, "#");
+    if (btn.classList.contains("busy") && shape(label.textContent) !== shape(statusText)) {
+      box.querySelectorAll(".old").forEach((el) => el.remove());
+      const txt = box.querySelector(".txt"), old = txt.cloneNode(true);
+      old.className = "txt old";
+      old.style.left = txt.offsetLeft + "px";
+      old.style.width = txt.offsetWidth + "px";
+      box.append(old);
+      setTimeout(() => old.remove(), 250);
+      txt.classList.remove("fresh");
+      void txt.offsetWidth;            // Einblenden neu starten
+      txt.classList.add("fresh");
+    }
+    label.textContent = statusText;    // am Ende stehen lassen, damit die Meldung beim Ausblenden lesbar bleibt
+    hint.textContent = statusHint;
+    btn.classList.toggle("done", statusDone);
+  }
+  btn.classList.toggle("busy", !!statusText);
+  btn.title = statusText || "";
+  btn.setAttribute("aria-label", statusText || "Convert Lobby");
+  fitButton(btn);
+}
+// Breite des Buttons an die gerade sichtbare Ansicht anpassen (Logo, Name oder Status), der Übergang kommt aus dem CSS
+function fitButton(btn) {
+  const view = btn.querySelector(btn.classList.contains("busy") ? ".status" : btn.classList.contains("open") ? ".name" : ".mark");
+  if (view.offsetWidth) btn.style.width = view.offsetWidth + 2 + "px";   // 2 = Rahmen links und rechts
 }
 
 // Wartet, bis der gewählte Spieler in der neuen Lobby ist (auf die anderen muss nicht gewartet werden).
@@ -931,17 +1021,17 @@ async function waitForJoined(name) {
       if (findSearchInput() && findPartyRow(name, true) && (await closeInvitePanel())) continue;
       if (wait.stop) { log("Warten abgebrochen."); return false; }
       if (Date.now() >= end) { log("Wartezeit abgelaufen."); return false; }
-      setButtonText("Waiting for " + name + " – Stop");
+      setStatus("Waiting for " + name + " to accept", "Click to stop");
       await sleep(1000);
     }
-  } finally { joinWait = null; setButtonText(null); }
+  } finally { joinWait = null; }
 }
 
 // Eintrag "Make leader" / "Make party leader", auch in anderen Sprachen
 const MENU_ITEM = "button, [role=menuitem], [role=button], li, a";
-const LEADER_WORD = /leader(?!board)|captain|anführer|gruppenleiter|partyleiter|kapitän|kapitan|kapitán|capit[aá]n|capitão|capitano|capitaine|chef d[eu]|l[ií]der|лидер|лідер|капитан|капітан|ledare|gruppeleder|johtaja|队长|隊長|リーダー|파티장|리더|قائد/i;
+const LEADER_WORD = uiText(/leader(?!board)|captain|anführer|gruppenleiter|partyleiter|kapitän|kapitan|kapitán|capit[aá]n|capitão|capitano|capitaine|chef d[eu]|l[ií]der|лидер|лідер|капитан|капітан|ledare|gruppeleder|johtaja|队长|隊長|リーダー|파티장|리더|قائد/i, "is", "leader");
 const LEADER_EN = /(make|promote|transfer|give|set|pass|hand).{0,30}(leader(?!board)|captain)/i;
-const CONFIRM = /^(confirm|yes|ok|transfer|promote|bestätigen|ja|confirmer|oui|confirmar|s[ií]|sim|conferma|potwierdź|tak|подтвердить|да|підтвердити|так|onayla|evet|potvrdit|ano|bekräfta|bekræft|vahvista|确认|確認|はい|확인|تأكيد)$/i;
+const CONFIRM = uiText(/^(confirm|yes|ok|transfer|promote|bestätigen|ja|confirmer|oui|confirmar|s[ií]|sim|conferma|potwierdź|tak|подтвердить|да|підтвердити|так|onayla|evet|potvrdit|ano|bekräfta|bekræft|vahvista|确认|確認|はい|확인|تأكيد)$/i, "is", "confirm");
 // Gehört das Element zu einem Fenster, in dem der Name dieses Spielers steht? (row = seine Zeile im Party-Panel)
 function aboutPlayer(el, name, row) {
   for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
@@ -957,7 +1047,7 @@ async function settled(el, timeout = 3000) {
   while (Date.now() < end) {
     const r = el.getBoundingClientRect();
     const pos = [r.left, r.top, r.width, r.height].map(Math.round).join();
-    const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const pt = pageElementAt(r.left + r.width / 2, r.top + r.height / 2);
     same = pos === last && pt && el.contains(pt) ? same + 1 : 0;
     if (same >= 2) return true;
     last = pos;
@@ -979,6 +1069,7 @@ function leaderItems() {
 // Macht den gewählten Spieler zum Party-Leader. Wird erst aufgerufen, wenn er in der neuen Lobby ist.
 async function makeLeader(name) {
   log("Party-Leader soll werden:", name);
+  setStatus("Making " + name + " party leader…");
   // 1) Zeile des Spielers im Party-Panel finden, das Panel bei Bedarf wieder öffnen
   let row = await waitFor(() => findPartyRow(name), 3000, 200);
   if (!row) { await openPartyChat(); row = await waitFor(() => findPartyRow(name), 5000, 200); }
@@ -1034,15 +1125,53 @@ async function makeLeader(name) {
   return ok;
 }
 
+// Status ausblenden und kurz warten, damit er vor der Abschlussmeldung wirklich verschwindet
+const finished = async () => { setStatus(null); await sleep(100); };
+
+// Schließt das kleine Spielerfenster (Name, Profil, Nachricht), das nach dem Leader-Wechsel offen bleibt
+async function closePlayerPopup(name) {
+  const isMessage = uiText(/^\s*message\s*$/i, "is", "message");
+  const findX = () => {
+    const row = findAnyRow(name, true);
+    const icons = new Set([...document.querySelectorAll("button, [role=button], svg")].map((el) => el.closest("button, [role=button]") || el));
+    return [...icons].find((el) => {
+      const r = el.getBoundingClientRect();
+      if (!visible(el) || r.width > 48 || r.height > 48 || (el.textContent || "").trim() || !onTop(el) || (row && row.contains(el))) return false;
+      // Fenster = nächster Kasten mit dem Namen des Spielers und dem Eintrag "Message"; das X sitzt oben rechts darin
+      for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+        const b = box.getBoundingClientRect();
+        if (b.width > 450 || (row && box.contains(row))) return false;
+        if (b.width < 180 || !(box.textContent || "").toLowerCase().includes(name.toLowerCase())) continue;
+        if (![...box.querySelectorAll("*")].some((e) => isMessage.test((e.textContent || "").trim()))) continue;
+        return b.right - r.right <= 60 && r.top - b.top <= 60;
+      }
+      return false;
+    });
+  };
+  let x = await waitFor(findX, 2000, 100);
+  if (!x) { log("Kein offenes Spielerfenster gefunden."); return true; }
+  const closed = () => waitFor(() => !findX(), 1500, 50);
+  realClick(x);
+  let ok = await closed();
+  if (!ok && (x = findX())) { await trustedClick(x); ok = await closed(); }
+  if (!ok) { await trustedKey("Escape"); ok = await closed(); }
+  detachDebugger();
+  log(ok ? "Spielerfenster geschlossen." : "Spielerfenster konnte nicht geschlossen werden.");
+  return !!ok;
+}
+
 async function run() {
   try { log("Version", chrome.runtime.getManifest().version); } catch (e) { /* nur zur Info */ }
   watchButton();
-  const state = JSON.parse(sessionStorage.getItem("bigLobbyState") || "null");
+  const state = JSON.parse(sessionStorage.getItem("bigLobbyStateV2") || "null");
 
-  const onClub = location.pathname.includes("/club/" + getClubId());
+  const onClub = !!getClubId() && location.pathname.includes("/club/" + getClubId());
   if (state && onClub) {
+    setStatus("Opening club…");
     if (!location.pathname.includes("/parties")) { location.href = getClubUrl(); return; } // z. B. nach Weiterleitung
-    sessionStorage.removeItem("bigLobbyState");
+    sessionStorage.removeItem("bigLobbyStateV2");
+    log("Sprache der Seite:", pageLangs().join(", "));
+    forceLtr();
     try {
       await sleep(600); // kurz warten, createLobby() wartet selbst auf den Create-Button
       let members = state.members;
@@ -1054,11 +1183,11 @@ async function run() {
       members = members.filter((n) => n.toLowerCase() !== me);
       log("Einzuladen:", members);
       if (!members.length) {
+        await finished();
         alert("Lobby created, but nobody to invite (you were the only one in the party).");
         return;
       }
-      const leader = (loadSettings().leader || "").trim();
-      if (leader && leader.toLowerCase() !== me && !members.some((n) => n.toLowerCase() === leader.toLowerCase())) members.push(leader);
+      const leader = state.leader || "";   // nur gesetzt, wenn der Spieler beim Start in der Party war
       await inviteMembers(members);
       await closeInvitePanel();
       let msg = "Convert Lobby done. Invited: " + members.join(", ");
@@ -1066,14 +1195,17 @@ async function run() {
         if (!(await waitForJoined(leader))) msg += "\nParty leader not changed: " + leader + " has not joined.";
         else {
           const ok = await makeLeader(leader);
+          await closePlayerPopup(leader);
           msg += ok ? "\nParty leader: " + leader : "\nCould not set party leader (" + leader + ") – details in the console (F12).";
         }
       }
+      await finished();
       alert(msg);
     } catch (e) {
       detachDebugger();
+      await finished();
       console.error(e);
-      alert("Convert Lobby: " + e.message + " (details in the console, F12)");
+      alert("Convert Lobby " + VERSION + ": " + e.message + " (details in the console, F12)");
     }
     return;
   }
@@ -1086,8 +1218,13 @@ function loadSettings() {
 }
 function saveSettings(x) { localStorage.setItem("bigLobbySettings", JSON.stringify(x)); }
 
+// Arabisch: Faceit spiegelt die Seite. Während des Ablaufs links-nach-rechts anzeigen, damit alle Positionen stimmen
+const forceLtr = () => { if (document.documentElement.dir === "rtl") document.documentElement.dir = "ltr"; };
+
 // ---- Ablauf beim Klick ----
-async function startBigLobby() {
+async function startBigLobby(leader = "") {
+  forceLtr();
+  setStatus("Reading party…");
   let members = readPartyCards();
   if (!members.length) members = getPartyMembers();
   if (!members.length) {
@@ -1098,13 +1235,14 @@ async function startBigLobby() {
   if (!members.length) {
     const saved = localStorage.getItem("bigLobbyNames") || "";
     const input = prompt("No party members found. Enter names (comma separated):", saved);
-    if (input === null) return;
+    if (input === null) { setStatus(null); return; }
     members = input.split(",").map((n) => n.trim()).filter(Boolean);
   }
   log("Gefundene Party-Mitglieder:", members);
   localStorage.setItem("bigLobbyNames", members.join(", "));
-  sessionStorage.setItem("bigLobbyState", JSON.stringify({ members }));
+  sessionStorage.setItem("bigLobbyStateV2", JSON.stringify({ members, leader: members.some((n) => n.toLowerCase() === leader.toLowerCase()) ? leader : "" }));
 
+  setStatus("Opening club…");
   // Gewählten Club in der Seitenleiste anklicken (dafür bei Bedarf "N more" aufklappen)
   const clubLink = () => (clubsSection() || document).querySelector('a[href*="/club/' + getClubId() + '"]');
   const cl = clubLink();
@@ -1121,30 +1259,43 @@ async function startBigLobby() {
 const isMatchmaking = () => /\/matchmaking(\/|$)/.test(location.pathname);
 
 function addButton() {
-  if (document.getElementById("big-lobby-host")) return;
+  const old = document.getElementById("big-lobby-host");
+  if (old) {
+    if (versionNumber(old.dataset.version) >= versionNumber(VERSION)) return;
+    log("Eine ältere Version ist auch aktiv, Version", VERSION, "übernimmt.");
+    old.remove();   // ältere Version der Erweiterung: ihren Button ersetzen
+  }
   const host = document.createElement("div");
   host.id = "big-lobby-host";
-  Object.assign(host.style, { position: "fixed", right: "20px", bottom: "20px", zIndex: 2147483647 });
+  host.dataset.version = VERSION;
+  Object.assign(host.style, { position: "fixed", zIndex: 2147483647 });
   const root = host.attachShadow({ mode: "open" });
   const opts = (sel) => Array.from({ length: 10 }, (_, i) =>
     '<option value="' + (i + 1) + '"' + (i + 1 === sel ? " selected" : "") + ">" + (i + 1) + "</option>").join("");
   const st = loadSettings();
+  const LOGO = `<svg class="logo" viewBox="83.1 154.3 353.7 210.7" aria-hidden="true"><path fill="currentColor" d="M 83.1,154.7 H 218.5 L 313.9,316.9 H 364.2 C 374.5,316.9 382.9,309.0 382.9,298.5 C 382.9,288.0 374.7,279.9 364.2,279.9 H 312.5 L 287.7,238.0 H 357.2 C 367.0,238.0 374.7,230.2 374.7,220.4 C 374.7,210.7 367.0,203.0 357.2,203.0 H 267.6 L 239.0,154.3 H 385.9 C 411.0,154.3 431.2,174.4 431.2,195.6 V 220.0 C 431.2,239.1 421.8,252.0 406.5,258.4 C 427.2,264.5 436.8,281.3 436.8,301.7 V 326.3 C 436.8,350.0 415.7,365.0 385.5,365.0 H 285.2 L 189.6,203.3 H 83.1 Z M 83.1,238.0 H 189.5 L 214.0,279.9 H 83.1 Z M 83.1,316.9 H 235.8 L 264.2,365.0 H 83.1 Z"/></svg>`;
   root.innerHTML = `
     <style>
       :host { all: initial; }
       * { box-sizing: border-box; }
-      .wrap { display: flex; flex-direction: column; align-items: flex-end;
-        font-family: Inter, "Segoe UI", Arial, sans-serif; color: #fff; }
-      .menu { display: none; width: 270px; margin-bottom: 8px; padding: 14px;
+      .wrap { position: relative; font-family: Inter, "Segoe UI", Arial, sans-serif; color: #fff; }
+      /* .pop reicht bis zum Button, damit das Menü auf dem Weg dorthin offen bleibt */
+      .pop { position: absolute; right: 0; bottom: 100%; padding-bottom: 8px; visibility: hidden; opacity: 0; transform: translateY(6px);
+        transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s; }
+      .wrap:hover .pop { visibility: visible; opacity: 1; transform: none; transition: opacity .2s ease, transform .2s ease, visibility 0s; }
+      .wrap.dragging .pop, .wrap.moved .pop { visibility: hidden; opacity: 0; transition: none; }
+      .wrap.dragging .btn { cursor: grabbing; }
+      .menu { width: 270px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #34425f transparent; padding: 14px;
         background: #0b1020; border: 1px solid #263149; border-radius: 10px;
         box-shadow: 0 10px 30px rgba(0,0,0,.55); }
-      .wrap:hover .menu { display: block; }
-      .title { font-family: "Bebas Neue", Oswald, Impact, "Arial Narrow", sans-serif;
+      .title { display: flex; align-items: center; gap: 9px; font-family: "Bebas Neue", Oswald, Impact, "Arial Narrow", sans-serif;
         font-size: 22px; letter-spacing: .5px; text-transform: uppercase; color: #ffffff; margin: 0 0 2px; }
+      .logo { height: 18px; width: auto; flex: none; }
       .sub { font-size: 12px; color: #a3adc2; margin: 0 0 12px; }
       .row { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; font-size: 14px; }
       select { background: #141b2e; color: #fff; border: 1px solid #2f3b57; border-radius: 6px;
         padding: 6px 10px; font-size: 14px; min-width: 76px; }
+      option:disabled { color: #56617c; }
       select:focus { outline: 1px solid #8ea2d0; }
       .sw { position: relative; width: 40px; height: 22px; display: inline-block; }
       .sw input { opacity: 0; width: 0; height: 0; position: absolute; }
@@ -1159,17 +1310,37 @@ function addButton() {
       .field input:focus { outline: 1px solid #8ea2d0; }
       .field .head { display: flex; justify-content: space-between; align-items: baseline; }
       .err { font-size: 11px; color: #ff8a8a; }
-      .note { margin-top: 10px; font-size: 11px; color: #a3adc2; }
-      .brand { margin-top: 5px; font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #8b97b0; }
-      .btn { font-family: "Bebas Neue", Oswald, Impact, "Arial Narrow", sans-serif; font-size: 20px;
-        letter-spacing: .6px; text-transform: uppercase; padding: 10px 22px; cursor: pointer;
-        background: #11182b; color: #ffffff; border: 1px solid #34425f; border-radius: 8px; }
+      .brand { margin-top: 5px; font-size: 11px; letter-spacing: .4px; color: #8b97b0; }
+      /* Drei Ansichten liegen übereinander: .mark (Logo), .name ("Convert Lobby", beim Drüberfahren), .status (Plugin arbeitet) */
+      .btn { position: relative; display: block; height: 46px; margin: 0; padding: 0; overflow: hidden; cursor: pointer;
+        touch-action: none; user-select: none; background: #11182b; color: #ffffff; border: 1px solid #34425f; border-radius: 8px;
+        transition: width .24s cubic-bezier(.2,0,0,1), background-color .2s ease, border-color .2s ease; }
       .btn:hover { background: #1b2742; border-color: #6a7fae; }
+      .btn:focus-visible { outline: 2px solid #8ea2d0; outline-offset: 2px; }
+      .btn.busy { cursor: default; }
+      .view { position: absolute; top: 0; left: 50%; height: 100%; width: max-content; padding: 0 18px; display: flex; align-items: center;
+        opacity: 0; transform: translateX(-50%); transition: opacity .14s ease; }
+      .btn:not(.busy):not(.open) .mark, .btn.open:not(.busy) .name, .btn.busy .status { opacity: 1; transition: opacity .2s ease .06s; }
+      .mark .logo { height: 24px; }
+      .name { font-family: "Bebas Neue", Oswald, Impact, "Arial Narrow", sans-serif; font-size: 20px; letter-spacing: .6px; text-transform: uppercase; }
+      .status { gap: 12px; max-width: min(358px, 100vw - 18px); font-family: Inter, "Segoe UI", Arial, sans-serif; font-size: 14px; font-weight: 600; text-align: left; }
+      .txt { min-width: 0; }
+      .txt.fresh { animation: fade .2s ease .06s backwards; }
+      .txt.old { position: absolute; animation: fade .14s ease reverse forwards; }
+      .label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .hint { display: block; font-size: 11px; font-weight: 400; color: #a3adc2; }
+      .hint:empty { display: none; }
+      .spin { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #34425f; border-top-color: #8ea2d0; }
+      .btn.done .spin { display: none; }
+      .btn.busy .spin { animation: turn .8s linear infinite; }
+      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .btn, .view, .pop, .wrap:hover .pop { transition: none !important; } .txt.fresh, .txt.old { animation-duration: 1ms; animation-delay: 0s; } }
+      @keyframes turn { to { transform: rotate(360deg); } }
     </style>
     <div class="wrap">
-      <div class="menu">
-        <p class="title">Convert Lobby</p>
-        <p class="sub">Settings</p>
+      <div class="pop"><div class="menu">
+        <p class="title">${LOGO}Convert Lobby</p>
+        <p class="sub">Settings · v${VERSION}</p>
         <div class="row"><span>Level from</span><select id="from">${opts(st.from)}</select></div>
         <div class="row"><span>Level to</span><select id="to">${opts(st.to)}</select></div>
         <div class="row"><span>Verification required</span><label class="sw"><input type="checkbox" id="verify" ${st.verify ? "checked" : ""}><i></i></label></div>
@@ -1177,21 +1348,24 @@ function addButton() {
         <div class="row"><span>Publish in Party Finder</span><label class="sw"><input type="checkbox" id="publish" ${st.publish ? "checked" : ""}><i></i></label></div>
         <div class="field"><div class="head"><label for="club">Clubs</label><span class="err" id="clubErr"></span></div>
           <select id="club" style="width:100%"></select></div>
-        <div class="field"><label for="leader">Party leader</label>
+        <div class="field"><div class="head"><label for="leader">Party leader</label></div>
           <select id="leader" style="width:100%"></select></div>
-        <div class="brand" style="margin-top:8px">by EloBrothers</div>
+        <div class="brand" style="margin-top:8px">by Elobrother taiZen</div>
         
-      </div>
-      <button class="btn" id="go">Convert Lobby</button>
-      <span class="brand">by EloBrothers</span>
+      </div></div>
+      <button class="btn" id="go" aria-label="Convert Lobby"><span class="view mark">${LOGO}</span><span class="view name">Convert Lobby</span><span class="view status"><i class="spin"></i><span class="txt"><span class="label"></span><span class="hint"></span></span></span></button>
     </div>`;
   const fromEl = root.getElementById("from");
   const toEl = root.getElementById("to");
+  // "Level from" darf nicht höher sein als "Level to": höhere Level ausgrauen
+  const greyOut = () => [...fromEl.options].forEach((o) => { o.disabled = Number(o.value) > Number(toEl.value); });
+  greyOut();
   const onChange = (changed) => {
     let from = Number(fromEl.value), to = Number(toEl.value);
     if (from > to) { if (changed === "from") to = from; else from = to; }
     fromEl.value = from; toEl.value = to;
     st.from = from; st.to = to;
+    greyOut();
     saveSettings(st);
   };
   fromEl.onchange = () => onChange("from");
@@ -1205,8 +1379,8 @@ function addButton() {
     if (root.activeElement === clubEl) return;      // nicht stören, solange die Auswahl offen ist
     let list = scanClubs();
     const cur = getClubId();
-    if (!list.some((c) => c.id === cur)) list = [{ id: cur, name: cur === DEFAULT_CLUB_ID ? "Default club" : "Selected club" }, ...list];
-    clubEl.innerHTML = list.map((c) =>
+    if (cur && !list.some((c) => c.id === cur)) list = [{ id: cur, name: "Selected club" }, ...list];
+    clubEl.innerHTML = (cur ? "" : '<option value="" disabled selected>Choose a club</option>') + list.map((c) =>
       '<option value="' + c.id + '"' + (c.id === cur ? " selected" : "") + ">" + c.name.replace(/</g, "&lt;") + "</option>").join("");
     clubErr.textContent = list.length > 1 ? "" : "Clubs are read from the left sidebar.";
   };
@@ -1226,35 +1400,155 @@ function addButton() {
   clubEl.onchange = () => { localStorage.setItem("bigLobbyClubId", clubEl.value); clubErr.textContent = "Saved."; };
   // Party-Leader: Spieler der aktuellen Party (Karten) plus die zuletzt gemerkten Namen
   const leaderEl = root.getElementById("leader");
+  let party = null, goneSince = 0, shown = "";      // party = zuletzt erkannte Party (nur bis zum Neuladen der Seite)
   const fillLeaders = () => {
-    if (root.activeElement === leaderEl) return;
-    const me = (myNickname() || "").toLowerCase();
-    const names = [];
-    [...readPartyCards(), ...(localStorage.getItem("bigLobbyNames") || "").split(",").map((n) => n.trim())].forEach((n) => {
-      if (n && n.toLowerCase() !== me && !names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n);
-    });
+    const now = currentParty();
+    if (now) party = now;
     const cur = loadSettings().leader || "";
-    if (cur && !names.some((x) => x.toLowerCase() === cur.toLowerCase())) names.push(cur);
+    const inParty = (n) => !!party && party.some((x) => x.toLowerCase() === n.toLowerCase());
+    // Gewählter Spieler ist seit 10 Sekunden nicht mehr in der Party: Auswahl vergessen (nicht während das Plugin arbeitet)
+    if (now && cur && !inParty(cur) && !statusText) {
+      if (!goneSince) goneSince = Date.now();
+      else if (Date.now() - goneSince > 10000) { st.leader = ""; saveSettings(st); goneSince = 0; log("Party-Leader-Auswahl zurückgesetzt:", cur, "ist nicht mehr in der Party."); }
+    } else goneSince = 0;
+    if (root.activeElement === leaderEl) return;     // nicht stören, solange die Auswahl offen ist
+    const mine = myNickname() || "Me";
+    const names = [...new Set(party || [])].filter((n) => n.toLowerCase() !== mine.toLowerCase());
+    const key = JSON.stringify([mine, names, cur]);
+    if (key === shown) return;
+    shown = key;
     const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-    leaderEl.innerHTML = '<option value="">' + esc(myNickname() || "Me") + '</option>' +
+    leaderEl.innerHTML = '<option value="">' + esc(mine) + '</option>' +
       names.map((n) => '<option value="' + esc(n) + '"' + (n.toLowerCase() === cur.toLowerCase() ? " selected" : "") + ">" + esc(n) + "</option>").join("");
   };
   fillLeaders();
-  setInterval(fillLeaders, 3000);
-  root.querySelector(".wrap").addEventListener("mouseenter", fillLeaders);
-  leaderEl.onchange = () => { st.leader = leaderEl.value; saveSettings(st); };
+  setInterval(fillLeaders, 1500);
+  const wrapEl = root.querySelector(".wrap");
+  wrapEl.addEventListener("mouseenter", fillLeaders);
+  leaderEl.onchange = () => { st.leader = leaderEl.value; saveSettings(st); leaderEl.blur(); };
   root.getElementById("go").onclick = () => {
     if (joinWait) { joinWait.stop = true; return; }   // läuft noch das Warten auf den neuen Leader: nur abbrechen
-    startBigLobby();
+    if (statusText) return;                           // Plugin arbeitet schon: nicht doppelt starten
+    if (!getClubId()) {                               // ohne Auswahl nichts starten, der Nutzer entscheidet selbst
+      const text = "Choose a club first";
+      setStatus(text, "", true);
+      setTimeout(() => { if (statusText === text) setStatus(null); }, 4000);
+      return;
+    }
+    leaderEl.blur(); fillLeaders();
+    startBigLobby(leaderEl.value).catch((e) => { setStatus(null); console.error(e); alert("Convert Lobby " + VERSION + ": " + e.message + " (details in the console, F12)"); });
   };
+  // Maus über Button oder Menü (oder Tastatur-Fokus): Name statt Logo zeigen
+  const goEl = root.getElementById("go");
+  const showName = () => { goEl.classList.toggle("open", wrapEl.matches(":hover") || goEl.matches(":focus-visible")); fitButton(goEl); };
+  ["mouseenter", "mouseleave", "focusin", "focusout"].forEach((t) => wrapEl.addEventListener(t, showName));
   document.body.appendChild(host);
+  makeMovable(host, wrapEl, goEl);
+  renderStatus();
+  const sizes = new ResizeObserver(() => fitButton(goEl));     // Text geändert oder Schrift nachgeladen
+  root.querySelectorAll(".view").forEach((v) => sizes.observe(v));
+}
+
+// ---- Button mit gedrückter Maustaste verschieben ----
+// Gemerkt wird der Abstand zum jeweils näheren Rand. So bleibt der Button am Rand, wenn sich die Fenstergröße ändert.
+const EDGE = 8, MENU_GAP = 8, DRAG_START = 5;
+const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+function loadButtonPos() {
+  const d = { x: "right", dx: 20, y: "bottom", dy: 20 };
+  try {
+    const p = JSON.parse(localStorage.getItem("bigLobbyButtonPos"));
+    const ok = p && ["left", "right"].includes(p.x) && ["top", "bottom"].includes(p.y) && Number.isFinite(p.dx) && Number.isFinite(p.dy);
+    return ok ? p : d;
+  } catch (e) { return d; }
+}
+function makeMovable(host, wrap, btn) {
+  const pop = wrap.querySelector(".pop"), menu = wrap.querySelector(".menu");
+  let pos = loadButtonPos(), grab = null;
+  const view = () => ({ w: document.documentElement.clientWidth, h: document.documentElement.clientHeight });
+  const btnWidth = () => parseFloat(btn.style.width) || btn.offsetWidth;   // Zielbreite, auch während des Übergangs
+
+  // Button setzen, immer ganz im sichtbaren Bereich
+  const place = () => {
+    const v = view();
+    const dx = clamp(pos.dx, EDGE, Math.max(EDGE, v.w - btnWidth() - EDGE));
+    const dy = clamp(pos.dy, EDGE, Math.max(EDGE, v.h - btn.offsetHeight - EDGE));
+    Object.assign(host.style, { left: "auto", right: "auto", top: "auto", bottom: "auto", [pos.x]: dx + "px", [pos.y]: dy + "px" });
+    placeMenu(v, dx, dy);
+  };
+  // Menü dorthin, wo Platz ist: über den Button, darunter, sonst daneben
+  const placeMenu = (v, dx, dy) => {
+    const h = btn.offsetHeight, w = btnWidth(), menuW = menu.offsetWidth;
+    menu.style.maxHeight = "none";
+    const need = menu.offsetHeight + MENU_GAP + EDGE;
+    const top = pos.y === "top" ? dy : v.h - dy - h;
+    const left = pos.x === "left" ? dx : v.w - dx - w;
+    const above = top, below = v.h - top - h;
+    const css = { left: "auto", right: "auto", top: "auto", bottom: "auto", padding: "0" };
+    const beside = v.w - dx - w >= menuW + MENU_GAP + EDGE;
+    if (above < need && below < need && beside) {
+      const maxH = v.h - 2 * EDGE;
+      menu.style.maxHeight = maxH + "px";
+      const menuTop = clamp(top + h / 2 - menu.offsetHeight / 2, EDGE, Math.max(EDGE, v.h - EDGE - menu.offsetHeight));
+      css.top = menuTop - top + "px";
+      css[pos.x] = "100%";
+      css[pos.x === "left" ? "paddingLeft" : "paddingRight"] = MENU_GAP + "px";
+    } else {
+      const up = above >= need || above >= below;
+      menu.style.maxHeight = Math.max(80, (up ? above : below) - MENU_GAP - EDGE) + "px";
+      css[up ? "bottom" : "top"] = "100%";
+      css[up ? "paddingBottom" : "paddingTop"] = MENU_GAP + "px";
+      css.left = clamp(pos.x === "left" ? left : left + w - menuW, EDGE, Math.max(EDGE, v.w - EDGE - menuW)) - left + "px";
+      // Am rechten Rand rechts ausrichten, damit das Menü beim Breiterwerden des Buttons ruhig stehen bleibt
+      if (pos.x === "right") { css.right = left + w - menuW >= EDGE ? "0" : left + w - EDGE - menuW + "px"; css.left = "auto"; }
+    }
+    Object.assign(pop.style, css);
+  };
+
+  btn.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    const r = btn.getBoundingClientRect();
+    grab = { id: e.pointerId, x: e.clientX, y: e.clientY, fx: (e.clientX - r.left) / r.width, oy: e.clientY - r.top, moved: false };
+    btn.setPointerCapture(e.pointerId);
+  });
+  btn.addEventListener("pointermove", (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < DRAG_START) return;
+    grab.moved = true;
+    wrap.classList.add("dragging");
+    const v = view(), w = btnWidth(), h = btn.offsetHeight;
+    const left = clamp(e.clientX - grab.fx * w, EDGE, Math.max(EDGE, v.w - w - EDGE));
+    const top = clamp(e.clientY - grab.oy, EDGE, Math.max(EDGE, v.h - h - EDGE));
+    const isLeft = left + w / 2 < v.w / 2, isTop = top + h / 2 < v.h / 2;
+    pos = { x: isLeft ? "left" : "right", dx: Math.round(isLeft ? left : v.w - left - w),
+      y: isTop ? "top" : "bottom", dy: Math.round(isTop ? top : v.h - top - h) };
+    place();
+  });
+  let skipClick = false;
+  const drop = (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const moved = grab.moved;
+    grab = null;
+    if (!moved) return;
+    wrap.classList.remove("dragging");
+    wrap.classList.add("moved");         // Menü erst wieder zeigen, wenn die Maus neu auf den Button kommt
+    localStorage.setItem("bigLobbyButtonPos", JSON.stringify(pos));
+    skipClick = true;                    // Loslassen nach dem Verschieben ist kein Klick
+    setTimeout(() => { skipClick = false; }, 0);
+  };
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => btn.addEventListener(t, drop));
+  wrap.addEventListener("click", (e) => { if (skipClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+  wrap.addEventListener("mouseleave", () => wrap.classList.remove("moved"));
+  wrap.addEventListener("mouseenter", place);
+  window.addEventListener("resize", place);
+  new ResizeObserver(place).observe(btn);     // Button wird breiter oder schmaler (Name, Status)
+  place();
 }
 
 // Button nur auf der Matchmaking-Seite zeigen (Seite wechselt ohne Neuladen, daher regelmäßig prüfen)
 function watchButton() {
   const update = () => {
     const host = document.getElementById("big-lobby-host");
-    if (!host && document.body) addButton();   // immer anzeigen, bei Bedarf neu einfügen
+    if (document.body && (!host || versionNumber(host.dataset.version) < versionNumber(VERSION))) addButton();   // immer anzeigen, bei Bedarf neu einfügen
   };
   update();
   setInterval(update, 800);

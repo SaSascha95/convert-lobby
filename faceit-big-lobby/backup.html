@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Player notes backup · Convert Lobby</title>
+<link rel="icon" href="icons/icon32.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12vh 20px 40px; background: #0b1020; color: #fff; font: 15px/1.5 Inter, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 460px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 24px; }
+  p { margin: 0 0 20px; color: #a3adc2; }
+  section { padding: 20px 0; border-top: 1px solid #1f2942; }
+  h2 { margin: 0 0 4px; font-size: 16px; }
+  section p { margin-bottom: 14px; font-size: 14px; }
+  button { padding: 9px 16px; border: 0; border-radius: 6px; background: #5b78c7; color: #fff; font: inherit; font-weight: 600; cursor: pointer; transition: background .16s ease; }
+  button:hover { background: #6d89d6; }
+  button:disabled { background: #2a3550; color: #a3adc2; cursor: default; }
+  button.quiet { background: #1f2942; }
+  button.quiet:hover { background: #2a3550; }
+  button:focus-visible { outline: 2px solid #8ea2d0; outline-offset: 2px; }
+  #result { margin: 14px 0 0; color: #fff; }
+  #conflict { margin-top: 14px; }
+  #conflict p { color: #fff; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Player notes backup</h1>
+  <p id="count"></p>
+  <section>
+    <h2>Save</h2>
+    <p>Updates keep your notes. Removing the extension deletes them, so save a file first. Open the file to read your notes player by player.</p>
+    <button type="button" id="save">Save notes to file</button>
+  </section>
+  <section>
+    <h2>Restore</h2>
+    <p>Adds the notes from a saved file to the ones you have.</p>
+    <button type="button" id="load">Choose file</button>
+    <input type="file" id="file" accept=".html,text/html" hidden>
+    <p id="result" role="status" hidden></p>
+    <div id="conflict" hidden>
+      <p></p>
+      <button type="button" id="keep">Keep current notes</button>
+      <button type="button" id="replace" class="quiet">Use notes from file</button>
+    </div>
+  </section>
+</main>
+<script src="backup.js"></script>
+</body>
+</html>

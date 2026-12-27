@@ -1,0 +1,15 @@
+/* Matchroom: durchschnittliche Kills und Schaden pro Runde unter dem Spielernamen. Die Zeile setzt avgkills.js. */
+.convert-lobby-stats {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #a3a3a3;
+}
+.convert-lobby-stats b { font-weight: 600; }
+.convert-lobby-stats b[data-level="green"] { color: #7ee787; }
+.convert-lobby-stats b[data-level="yellow"] { color: #ffd84d; }
+.convert-lobby-stats b[data-level="orange"] { color: #ff9838; }
+.convert-lobby-stats b[data-level="red"] { color: #ff5a5a; }

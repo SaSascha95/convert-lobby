@@ -1,0 +1,18 @@
+/* Matchroom: färbt die Linie, mit der Faceit Spieler einer Party verbindet.
+   Faceit legt jede Party ab zwei Spielern in einen eigenen "RosterParty__Container".
+   In ein Fünferteam passen höchstens zwei Partys, deshalb reichen zwei Farben pro Team. */
+[class*="RosterParty__Container"] { --convert-lobby-party: #3ea6ff; }
+[class*="RosterParty__Container"] ~ [class*="RosterParty__Container"] { --convert-lobby-party: #ffc53d; }
+
+/* Erster und letzter Spieler: Die Linie ist ein Rahmen, links oder rechts je nach Team. */
+[class*="RosterParty__PartyStart"]::before,
+[class*="RosterParty__PartyEnd"]::before {
+  border-color: var(--convert-lobby-party) !important;
+  border-width: 2px !important;
+}
+
+/* Spieler dazwischen (ab drei Spielern): Die Linie ist eine schmale Fläche mit Querstrich zur Karte. */
+[class*="RosterParty__PartyConnector"]::before,
+[class*="RosterParty__PartyConnector"]::after { background-color: var(--convert-lobby-party) !important; }
+[class*="RosterParty__PartyConnector"]::before { width: 2px !important; }
+[class*="RosterParty__PartyConnector"]::after { height: 2px !important; }
