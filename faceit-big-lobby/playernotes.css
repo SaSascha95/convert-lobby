@@ -1,0 +1,39 @@
+/* Matchroom: eigene Notiz unter der Karte eines Spielers. Die Zeile setzt playernotes.js.
+   Der feine Rahmen füllt die Ecke zwischen Karte und Spielerbild: Er beginnt an der Unterkante der Karte,
+   geht links am Bild und rechts am Kartenrand hoch und schließt unten bündig mit dem Bild ab. */
+.convert-lobby-note {
+  position: absolute;
+  z-index: 1;
+  left: 59px;    /* genau auf der rechten Kante des Spielerbilds (60px breit) */
+  right: 0;
+  top: calc(100% - 12px);    /* Unterkante der Karte */
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: auto;
+  height: 13px;
+  margin: 0;
+  padding: 0 8px 0 17px;    /* Text bündig mit dem Namen */
+  border: 0 solid #242424;    /* wie die Umrandung der Karte */
+  border-width: 0 1px 1px;
+  border-radius: 0 0 4px 4px;
+  background: #0d0d0d;    /* etwas dunkler als die Karte darüber (#121212) */
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: left;
+  color: #7d7d7d;
+  cursor: pointer;
+  transition: color .16s ease, border-color .16s ease;
+}
+.convert-lobby-note::after { content: ""; position: absolute; inset: 0 0 -5px; }    /* flaches Feld leichter treffen */
+.convert-lobby-note span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.convert-lobby-note svg { flex: none; width: 9px; height: 9px; }
+.convert-lobby-note.has-note { font-weight: 600; color: #a9bcf5; }
+.convert-lobby-note:hover,
+.convert-lobby-note[aria-expanded="true"] { border-color: #3d3d3d; color: #d5d9e0; }
+.convert-lobby-note:focus-visible { outline: 1px solid #8ea2d0; }
+.convert-lobby-note[aria-expanded="true"] { border-color: #505050; border-radius: 0; }    /* geht gerade in das offene Fenster über */
+/* Rechts geht die Karte gerade in den Rahmen über, sonst bliebe an ihrer runden Ecke eine Lücke */
+[class*="StyledListContentPlayer"]:has(~ .convert-lobby-note) { border-bottom-right-radius: 0; }

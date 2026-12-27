@@ -15,6 +15,8 @@ async function ensureAttached(tabId) {
 chrome.debugger.onDetach.addListener((src) => attached.delete(src.tabId));
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Wecker für Tabs im Hintergrund: dort bremst Chrome die Zeitgeber der Seite, hier nicht
+  if (msg.type === "wait") { setTimeout(() => sendResponse({ ok: true }), msg.ms); return true; }
   const tabId = sender.tab && sender.tab.id;
   (async () => {
     try {
