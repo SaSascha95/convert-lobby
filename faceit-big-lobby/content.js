@@ -1040,12 +1040,13 @@ function addButton() {
       .sw i::after { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .15s; }
       .sw input:checked + i { background: #5b78c7; }
       .sw input:checked + i::after { transform: translateX(18px); }
-      .field { margin-top: 10px; }
+      .field { margin-top: 8px; }
       .field label { display: block; font-size: 12px; color: #a3adc2; margin-bottom: 4px; }
       .field input { width: 100%; background: #141b2e; color: #fff; border: 1px solid #2f3b57;
         border-radius: 6px; padding: 6px 8px; font-size: 12px; }
       .field input:focus { outline: 1px solid #8ea2d0; }
-      .err { min-height: 14px; margin-top: 4px; font-size: 11px; color: #ff8a8a; }
+      .field .head { display: flex; justify-content: space-between; align-items: baseline; }
+      .err { font-size: 11px; color: #ff8a8a; }
       .note { margin-top: 10px; font-size: 11px; color: #a3adc2; }
       .brand { margin-top: 5px; font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #8b97b0; }
       .btn { font-family: "Bebas Neue", Oswald, Impact, "Arial Narrow", sans-serif; font-size: 20px;
@@ -1062,9 +1063,8 @@ function addButton() {
         <div class="row"><span>Verification required</span><label class="sw"><input type="checkbox" id="verify" ${st.verify ? "checked" : ""}><i></i></label></div>
         <div class="row"><span>Voice required</span><label class="sw"><input type="checkbox" id="voice" ${st.voice ? "checked" : ""}><i></i></label></div>
         <div class="row"><span>Publish in Party Finder</span><label class="sw"><input type="checkbox" id="publish" ${st.publish ? "checked" : ""}><i></i></label></div>
-        <div class="field"><label for="club">Clubs</label>
+        <div class="field"><div class="head"><label for="club">Clubs</label><span class="err" id="clubErr"></span></div>
           <select id="club" style="width:100%"></select></div>
-        <div class="err" id="clubErr"></div>
         <div class="field"><label for="leader">Party leader</label>
           <select id="leader" style="width:100%"></select></div>
         <div class="brand" style="margin-top:8px">by EloBrothers</div>
