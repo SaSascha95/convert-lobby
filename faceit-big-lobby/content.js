@@ -842,9 +842,42 @@ async function closeInvitePanel() {
 }
 
 // ---- Ablauf über Seitenwechsel hinweg ----
-// Zeile eines Spielers im Party-Panel links (null, wenn er dort nicht oder nur als offene Einladung steht)
 const PENDING = /\b(pending|invited|invite sent|waiting)\b/i;
+// Offene Einladung: Das Profilbild ist abgedunkelt und in seiner Mitte liegt ein Ring mit X (bricht die Einladung ab).
+// Sobald der Spieler angenommen hat, ist das Bild normal zu sehen. Der Name sieht in beiden Fällen gleich aus.
+function isPendingRow(row, name) {
+  // Sicherster Beleg für den Beitritt: "<Name> joined the party" im Party-Chat
+  const joined = [...document.querySelectorAll("div, span, p")].some((el) => {
+    const t = (el.textContent || "").trim().toLowerCase();
+    return t.length < name.length + 40 && t.startsWith(name.toLowerCase()) && /^\s*joined the party/.test(t.slice(name.length));
+  });
+  if (joined) return false;
+  const rest = (row.innerText || "").split("\n").filter((l) => l.trim().toLowerCase() !== name.toLowerCase()).join("\n");
+  if (PENDING.test(rest)) return true;
+  const rr = row.getBoundingClientRect();
+  const img = [...row.querySelectorAll("img")].find((el) => visible(el) && el.getBoundingClientRect().width >= 20);
+  const ir = img && img.getBoundingClientRect();
+  const cx = ir ? ir.left + ir.width / 2 : rr.left + 24, cy = ir ? ir.top + ir.height / 2 : rr.top + rr.height / 2;
+  const icon = [...row.querySelectorAll("svg, button, [role=button], [role=progressbar]")].some((el) => {
+    const r = el.getBoundingClientRect();
+    return visible(el) && !el.querySelector("img") && r.width >= 8 && r.width <= 44 &&
+      Math.abs(r.left + r.width / 2 - cx) <= 6 && Math.abs(r.top + r.height / 2 - cy) <= 6;
+  });
+  if (icon) return true;
+  let opacity = 1;
+  for (let el = img; el && row.contains(el); el = el.parentElement) {
+    const cs = getComputedStyle(el), dark = (cs.filter || "").match(/(?:brightness|opacity)\(([\d.]+)\)/);
+    opacity *= Number(cs.opacity) * (dark ? Math.min(1, Number(dark[1])) : 1);
+  }
+  return opacity < 0.75;
+}
+// Zeile eines beigetretenen Spielers (null, wenn er fehlt oder die Einladung noch offen ist)
 function findPartyRow(name, evenIfCovered = false) {
+  const row = findAnyRow(name, evenIfCovered);
+  return row && !isPendingRow(row, name) ? row : null;
+}
+// Zeile eines Spielers im Party-Panel links, auch wenn seine Einladung noch offen ist
+function findAnyRow(name, evenIfCovered = false) {
   const re = new RegExp("^\\s*" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$", "i");
   const hits = [...document.querySelectorAll("div, span, p, a")].filter((el) => {
     if (!visible(el) || !re.test((el.textContent || "").trim())) return false;
@@ -863,8 +896,7 @@ function findPartyRow(name, evenIfCovered = false) {
     if (r.height >= 40 && r.width >= 150) break;
     row = row.parentElement;
   }
-  const rest = (row.innerText || "").split("\n").filter((l) => !re.test(l)).join("\n");   // Name selbst nicht mitprüfen
-  return PENDING.test(rest) ? null : row;
+  return row;
 }
 
 // Beschriftung des Plugin-Buttons (null = normal)
@@ -881,11 +913,20 @@ let joinWait = null;
 async function waitForJoined(name) {
   const wait = joinWait = { stop: false };
   const end = Date.now() + JOIN_TIMEOUT;
+  let status = "", reopened = false;
   log("Warte auf Beitritt von:", name);
   try {
     while (true) {
-      const cards = readPartyCards().map((n) => n.toLowerCase());   // falls das Party-Fenster zugeklappt wurde
-      if (findPartyRow(name) || cards.includes(name.toLowerCase())) { log(name, "ist in der neuen Lobby."); return true; }
+      if (findPartyRow(name)) { log(name, "ist in der neuen Lobby."); return true; }
+      const any = findAnyRow(name, true);
+      const now = !any ? "nicht in der Liste" : isPendingRow(any, name) ? "Einladung offen" : "beigetreten";
+      if (now !== status) { status = now; log("Status von", name + ":", now, any ? "| HTML: " + any.outerHTML.slice(0, 900) : ""); }
+      // Party-Fenster zugeklappt, der Spieler steht aber auf den Karten: einmal wieder öffnen
+      if (!any && !reopened && readPartyCards().some((n) => n.toLowerCase() === name.toLowerCase())) {
+        reopened = true;
+        await openPartyChat();
+        continue;
+      }
       // Spieler ist da, aber das Invite-Fenster liegt noch davor: schließen und sofort neu prüfen
       if (findSearchInput() && findPartyRow(name, true) && (await closeInvitePanel())) continue;
       if (wait.stop) { log("Warten abgebrochen."); return false; }
@@ -948,24 +989,15 @@ async function makeLeader(name) {
   const mo = new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) added.push(n); })));
   mo.observe(document.body, { childList: true, subtree: true });
   const before = new Set(leaderItems());        // was schon vorher da war, gehört nicht zum Menü dieses Spielers
-  const findItem = () => leaderItems().find((el) => row.contains(el) || (!before.has(el) && aboutPlayer(el, name, row)));
+  const findItem = () => row && leaderItems().find((el) => row.contains(el) || (!before.has(el) && aboutPlayer(el, name, row)));
   const BUTTONS = "button, [role=button]";
-  const targets = [
-    () => row,
-    // Menü-Button der Zeile ("..."); nie einen unbekannten Button klicken, das könnte "Kick" sein
-    () => [...row.querySelectorAll(BUTTONS)].find((el) => visible(el) && (el.hasAttribute("aria-haspopup") ||
-      /more|option|menu|action/i.test(el.getAttribute("aria-label") || "") || /^\s*(\.{3}|…|⋮)\s*$/.test(el.textContent || ""))),
-    // Profilbild, außer es ist ein Link (der würde die Party-Ansicht verlassen)
-    () => [...row.querySelectorAll("img")].find((el) => visible(el) && !el.closest("a[href]"))
-  ];
   let item = findItem();
-  for (const target of targets) {
-    if (item) break;
-    row = findPartyRow(name) || row;
-    const el = target();
-    if (!el) continue;
-    await trustedClick(el);
-    item = await waitFor(findItem, 2000, 80);
+  // Nur die Zeile selbst anklicken, nie das Profilbild: dort sitzt bei offenen Einladungen das X zum Abbrechen
+  for (let i = 0; i < 2 && !item; i++) {
+    row = findPartyRow(name);
+    if (!row) break;
+    await trustedClick(row);
+    item = await waitFor(findItem, 2500, 80);
   }
   mo.disconnect();
   if (!item) {
