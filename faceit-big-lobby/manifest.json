@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Elo Brothers Convert Lobby",
-  "version": "0.1.56",
+  "version": "0.1.58",
   "description": "Turn your CS2 party into a lobby in your club with one click. Plus stats, flags and private notes in the FACEIT matchroom.",
   "permissions": [
     "storage",
