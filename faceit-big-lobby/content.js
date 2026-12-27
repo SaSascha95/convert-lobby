@@ -804,46 +804,53 @@ async function inviteMembers(names) {
   }
 }
 
-// Schließt das Fenster "Invite / Search friends" über das X in seiner Kopfzeile
+// Liegt das Element an seiner Mitte wirklich vorne (nicht hinter einem anderen Fenster)?
+function onTop(el) {
+  const r = el.getBoundingClientRect();
+  const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!pt && el.contains(pt);
+}
+// Schließt das Fenster "Invite / Search friends" über das X in seiner Kopfzeile.
+// Solange es offen ist, liegt es über der ganzen Seite und die Spieler links sind nicht anklickbar.
 async function closeInvitePanel() {
   if (!findSearchInput()) return true;
-  // X = Symbol ohne Text, direkt über dem Suchfeld und ganz rechts (nicht "Leave" oder der Pfeil der Party daneben)
   const findX = () => {
     const input = findSearchInput();
     if (!input) return null;
     const ir = input.getBoundingClientRect();
-    return [...document.querySelectorAll("button, [role=button], svg")].filter((el) => {
-      if (!visible(el) || (el.textContent || "").trim()) return false;
-      const r = el.getBoundingClientRect();
-      return r.bottom <= ir.top + 5 && r.bottom >= ir.top - 90 && r.width <= 60 &&
-        r.left >= ir.left + ir.width / 2 && r.right <= ir.right + 60;
-    }).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)
-      .map((el) => el.closest("button, [role=button]") || el)[0];
+    // Fenster = nächster Kasten um das Suchfeld, in dem auch die Überschrift "Invite" darüber steht
+    const isHead = (el) => visible(el) && CONFIG.TEXT_INVITE.test((el.textContent || "").trim()) && el.getBoundingClientRect().bottom <= ir.top + 5;
+    let panel = input.parentElement;
+    while (panel && panel !== document.body && ![...panel.querySelectorAll("*")].some(isHead)) panel = panel.parentElement;
+    if (!panel || panel === document.body) return null;
+    // X = Symbol über dem Suchfeld. Das X im Suchfeld leert nur den Text. "Leave" liegt genau hinter dem Fenster: nie anklicken.
+    return [...new Set([...panel.querySelectorAll("button, [role=button], svg")].map((el) => el.closest("button, [role=button]") || el))]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return visible(el) && panel.contains(el) && /^(close|schließen)?$/i.test((el.textContent || "").trim()) &&
+          r.bottom <= ir.top + 5 && r.left >= ir.left + ir.width / 2 && onTop(el);
+      }).sort((x, y) => y.getBoundingClientRect().right - x.getBoundingClientRect().right)[0];
   };
-  for (const click of [realClick, trustedClick]) {
-    const x = findX();
-    if (!x) break;
-    await click(x);
-    if (await waitFor(() => !findSearchInput(), 1500, 50)) {
-      if (click === trustedClick) detachDebugger();
-      log("Fenster 'Search friends' geschlossen.");
-      return true;
-    }
-  }
+  const closed = (ms) => waitFor(() => !findSearchInput(), ms, 50);
+  let ok = false, x = await waitFor(findX, 2000, 100);
+  if (x) { realClick(x); ok = await closed(1500); }
+  if (!ok && (x = findX())) { await trustedClick(x); ok = await closed(1500); }
+  if (!ok) { await trustedKey("Escape"); ok = await closed(1500); }
   detachDebugger();
-  log("Fenster 'Search friends' konnte nicht geschlossen werden.");
-  return !findSearchInput();
+  log(ok ? "Invite-Fenster geschlossen." : "Invite-Fenster konnte nicht geschlossen werden (X gefunden: " + (x ? "ja" : "nein") + ").");
+  return !!ok;
 }
 
 // ---- Ablauf über Seitenwechsel hinweg ----
 // Zeile eines Spielers im Party-Panel links (null, wenn er dort nicht oder nur als offene Einladung steht)
 const PENDING = /\b(pending|invited|invite sent|waiting)\b/i;
-function findPartyRow(name) {
+function findPartyRow(name, evenIfCovered = false) {
   const re = new RegExp("^\\s*" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$", "i");
   const hits = [...document.querySelectorAll("div, span, p, a")].filter((el) => {
     if (!visible(el) || !re.test((el.textContent || "").trim())) return false;
     const r = el.getBoundingClientRect();
     if (r.left >= 320) return false;
+    if (evenIfCovered) return true;
     // nur, was wirklich vorne liegt (nicht die Seitenleiste hinter dem Party-Fenster)
     const pt = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !!pt && (el.contains(pt) || pt.contains(el));
@@ -879,6 +886,8 @@ async function waitForJoined(name) {
     while (true) {
       const cards = readPartyCards().map((n) => n.toLowerCase());   // falls das Party-Fenster zugeklappt wurde
       if (findPartyRow(name) || cards.includes(name.toLowerCase())) { log(name, "ist in der neuen Lobby."); return true; }
+      // Spieler ist da, aber das Invite-Fenster liegt noch davor: schließen und sofort neu prüfen
+      if (findSearchInput() && findPartyRow(name, true) && (await closeInvitePanel())) continue;
       if (wait.stop) { log("Warten abgebrochen."); return false; }
       if (Date.now() >= end) { log("Wartezeit abgelaufen."); return false; }
       setButtonText("Waiting for " + name + " – Stop");
@@ -994,6 +1003,7 @@ async function makeLeader(name) {
 }
 
 async function run() {
+  try { log("Version", chrome.runtime.getManifest().version); } catch (e) { /* nur zur Info */ }
   watchButton();
   const state = JSON.parse(sessionStorage.getItem("bigLobbyState") || "null");
 
