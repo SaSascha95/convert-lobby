@@ -4,7 +4,6 @@
 // passe die Werte im CONFIG-Block an.
 
 const CONFIG = {
-  CLUB_URL: "https://www.faceit.com/en/club/3827428c-ade0-488c-8099-3edfd3e19166/parties",
   LEVEL: 10,
   TEXT_CREATE: uiText(/^\s*create\s*$/i, "is", "create"),          // Button "Create" auf der Club-Seite
   TEXT_CONFIRM: uiText(/^\s*(create|confirm|save|start)( party| lobby)?\s*$/i, "is", "create", "createParty", "confirm", "save"), // Bestätigen im Dialog
@@ -18,13 +17,12 @@ const CONFIG = {
   MY_NICKNAME: ""                          // Optional: dein Faceit-Nickname, wird nie eingeladen
 };
 
-const DEFAULT_CLUB_URL = "https://www.faceit.com/en/club/3827428c-ade0-488c-8099-3edfd3e19166/parties";
-const DEFAULT_CLUB_ID = DEFAULT_CLUB_URL.match(/\/club\/([\w-]+)/)[1];
+// Gewählter Club des Nutzers, "" = noch keiner gewählt
 const getClubId = () => {
   const saved = localStorage.getItem("bigLobbyClubId");
   if (saved) return saved;
   const old = (localStorage.getItem("bigLobbyClubUrl") || "").match(/\/club\/([\w-]+)/); // alter Link-Eintrag
-  return old ? old[1] : DEFAULT_CLUB_ID;
+  return old ? old[1] : "";
 };
 const getClubUrl = () => "https://www.faceit.com/" + (urlLang() || "en") + "/club/" + getClubId() + "/parties";
 
@@ -1167,7 +1165,7 @@ async function run() {
   watchButton();
   const state = JSON.parse(sessionStorage.getItem("bigLobbyStateV2") || "null");
 
-  const onClub = location.pathname.includes("/club/" + getClubId());
+  const onClub = !!getClubId() && location.pathname.includes("/club/" + getClubId());
   if (state && onClub) {
     setStatus("Opening club…");
     if (!location.pathname.includes("/parties")) { location.href = getClubUrl(); return; } // z. B. nach Weiterleitung
@@ -1381,8 +1379,8 @@ function addButton() {
     if (root.activeElement === clubEl) return;      // nicht stören, solange die Auswahl offen ist
     let list = scanClubs();
     const cur = getClubId();
-    if (!list.some((c) => c.id === cur)) list = [{ id: cur, name: cur === DEFAULT_CLUB_ID ? "Default club" : "Selected club" }, ...list];
-    clubEl.innerHTML = list.map((c) =>
+    if (cur && !list.some((c) => c.id === cur)) list = [{ id: cur, name: "Selected club" }, ...list];
+    clubEl.innerHTML = (cur ? "" : '<option value="" disabled selected>Choose a club</option>') + list.map((c) =>
       '<option value="' + c.id + '"' + (c.id === cur ? " selected" : "") + ">" + c.name.replace(/</g, "&lt;") + "</option>").join("");
     clubErr.textContent = list.length > 1 ? "" : "Clubs are read from the left sidebar.";
   };
@@ -1431,6 +1429,12 @@ function addButton() {
   root.getElementById("go").onclick = () => {
     if (joinWait) { joinWait.stop = true; return; }   // läuft noch das Warten auf den neuen Leader: nur abbrechen
     if (statusText) return;                           // Plugin arbeitet schon: nicht doppelt starten
+    if (!getClubId()) {                               // ohne Auswahl nichts starten, der Nutzer entscheidet selbst
+      const text = "Choose a club first";
+      setStatus(text, "", true);
+      setTimeout(() => { if (statusText === text) setStatus(null); }, 4000);
+      return;
+    }
     leaderEl.blur(); fillLeaders();
     startBigLobby(leaderEl.value).catch((e) => { setStatus(null); console.error(e); alert("Convert Lobby " + VERSION + ": " + e.message + " (details in the console, F12)"); });
   };

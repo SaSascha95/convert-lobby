@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Convert Lobby – EloBrothers",
-  "version": "0.1.52",
+  "version": "0.1.54",
   "description": "One click: create a Big Lobby in your club and invite your whole party.",
   "permissions": [
     "storage",
