@@ -856,6 +856,22 @@ async function waitForJoined(name) {
   } finally { joinWait = null; setButtonText(null); }
 }
 
+// Eintrag "Make leader" / "Make party leader", auch in anderen Sprachen
+const MENU_ITEM = "button, [role=menuitem], [role=button], li, a";
+const LEADER_WORD = /leader(?!board)|captain|anführer|gruppenleiter|partyleiter|kapitän|kapitan|kapitán|capit[aá]n|capitão|capitano|capitaine|chef d[eu]|l[ií]der|лидер|лідер|капитан|капітан|ledare|gruppeleder|johtaja|队长|隊長|リーダー|파티장|리더|قائد/i;
+const LEADER_EN = /(make|promote|transfer|give|set|pass|hand).{0,30}(leader(?!board)|captain)/i;
+const CONFIRM = /^(confirm|yes|ok|transfer|promote|bestätigen|ja|confirmer|oui|confirmar|s[ií]|sim|conferma|potwierdź|tak|подтвердить|да|підтвердити|так|onayla|evet|potvrdit|ano|bekräfta|bekræft|vahvista|确认|確認|はい|확인|تأكيد)$/i;
+function leaderItems() {
+  const ok = (el, re) => {
+    const t = (el.textContent || "").trim() || el.getAttribute("aria-label") || "";
+    return visible(el) && t.length <= 50 && re.test(t);
+  };
+  const found = [...document.querySelectorAll(MENU_ITEM)].filter((el) => ok(el, LEADER_WORD));
+  // Einträge ohne Button-/Menü-Kennzeichnung nur mit eindeutigem englischem Text
+  const all = found.length ? found : [...document.querySelectorAll("div, span")].filter((el) => ok(el, LEADER_EN));
+  return all.filter((el) => ![...el.querySelectorAll("*")].some((c) => all.includes(c)));
+}
+
 // Macht den gewählten Spieler zum Party-Leader. Wird erst aufgerufen, wenn er in der neuen Lobby ist.
 async function makeLeader(name) {
   log("Party-Leader soll werden:", name);
@@ -864,17 +880,29 @@ async function makeLeader(name) {
   if (!row) { await openPartyChat(); row = await waitFor(() => findPartyRow(name), 5000, 200); }
   if (!row) { log("Zeile von", name, "im Party-Panel nicht gefunden – Leader nicht gewechselt."); return false; }
 
-  // 2) Zeile anklicken und im Menü nach "Leader" suchen
+  // 2) Spieler anklicken und im neu erschienenen Menü den Leader-Eintrag suchen
   const added = [];
   const mo = new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) added.push(n); })));
   mo.observe(document.body, { childList: true, subtree: true });
-  const LEADER = /(make|promote|transfer|give|set|pass|hand).{0,30}(leader|lead|captain|owner)|^\s*(party )?leader\s*$/i;
-  const findItem = () => findDeep(LEADER, "button, [role=menuitem], [role=button], li, a, div, span", "first", 50);
-  await trustedClick(row);
-  let item = await waitFor(findItem, 1500, 80);
-  if (!item) {      // evtl. erscheint beim Darüberfahren ein "..."-Button in der Zeile
-    const more = [...row.querySelectorAll("button, [role=button]")].filter(visible).pop();
-    if (more) { await trustedClick(more); item = await waitFor(findItem, 1500, 80); }
+  const before = new Set(leaderItems());        // was schon vorher da war, gehört nicht zum Menü dieses Spielers
+  const findItem = () => leaderItems().find((el) => !before.has(el) || row.contains(el));
+  const BUTTONS = "button, [role=button]";
+  const targets = [
+    () => row,
+    // Menü-Button der Zeile ("..."); nie einen unbekannten Button klicken, das könnte "Kick" sein
+    () => [...row.querySelectorAll(BUTTONS)].find((el) => visible(el) && (el.hasAttribute("aria-haspopup") ||
+      /more|option|menu|action/i.test(el.getAttribute("aria-label") || "") || /^\s*(\.{3}|…|⋮)\s*$/.test(el.textContent || ""))),
+    // Profilbild, außer es ist ein Link (der würde die Party-Ansicht verlassen)
+    () => [...row.querySelectorAll("img")].find((el) => visible(el) && !el.closest("a[href]"))
+  ];
+  let item = findItem();
+  for (const target of targets) {
+    if (item) break;
+    row = findPartyRow(name) || row;
+    const el = target();
+    if (!el) continue;
+    await trustedClick(el);
+    item = await waitFor(findItem, 2000, 80);
   }
   mo.disconnect();
   if (!item) {
@@ -885,10 +913,12 @@ async function makeLeader(name) {
     detachDebugger();
     return false;
   }
-  log("Klicke:", (item.textContent || "").trim());
-  await trustedClick(item.closest("button, [role=menuitem], [role=button], li, a") || item);
-  // Evtl. Bestätigungsdialog
-  const confirm = await waitFor(() => findDeep(/^\s*(confirm|yes|ok|transfer|make leader|promote)\s*$/i, "button, [role=button]", "last", 30), 1500, 80);
+  log("Klicke:", (item.textContent || item.getAttribute("aria-label") || "").trim());
+  const buttonsBefore = new Set(document.querySelectorAll(BUTTONS));
+  await trustedClick(item.closest(MENU_ITEM) || item);
+  // Evtl. Bestätigungsdialog: nur Buttons, die erst durch den Klick erschienen sind
+  const confirm = await waitFor(() => [...document.querySelectorAll(BUTTONS)].filter((el) =>
+    !buttonsBefore.has(el) && visible(el) && (CONFIRM.test((el.textContent || "").trim()) || leaderItems().includes(el))).pop(), 1500, 80);
   if (confirm) { await trustedClick(confirm); log("Bestätigt."); }
   detachDebugger();
   return true;
