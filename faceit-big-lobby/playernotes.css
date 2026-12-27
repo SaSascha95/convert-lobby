@@ -25,14 +25,18 @@
   text-align: left;
   color: #7d7d7d;
   cursor: pointer;
-  transition: color .16s ease, border-color .16s ease;
+  box-shadow: 0 -1px rgba(168, 168, 168, 0);    /* obere Linie, nur offen sichtbar */
+  transition: color .16s ease, border-color .4s ease-in-out, box-shadow .4s ease-in-out;    /* .4s wie NOTE_TIME */
 }
 .convert-lobby-note::after { content: ""; position: absolute; inset: 0 0 -5px; }    /* flaches Feld leichter treffen */
 .convert-lobby-note span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .convert-lobby-note svg { flex: none; width: 9px; height: 9px; }
 .convert-lobby-note.has-note { font-weight: 600; color: #a9bcf5; }
-.convert-lobby-note:hover,
-.convert-lobby-note[aria-expanded="true"] { border-color: #3d3d3d; color: #d5d9e0; }
+.convert-lobby-note:hover { border-color: #3d3d3d; }
+.convert-lobby-note:not(.has-note):hover,
+.convert-lobby-note:not(.has-note)[aria-expanded="true"] { color: #d5d9e0; }    /* eine Notiz bleibt immer blau */
+/* Offen: rundum derselbe helle Rahmen wie am Fenster. Die obere Linie liegt auf der Unterkante der Karte. */
+.convert-lobby-note[aria-expanded="true"] { border-color: #a8a8a8; box-shadow: 0 -1px #a8a8a8; }
 .convert-lobby-note:focus-visible { outline: 1px solid #8ea2d0; }
 /* Rechts geht die Karte gerade in den Rahmen über, sonst bliebe an ihrer runden Ecke eine Lücke */
 [class*="StyledListContentPlayer"]:has(~ .convert-lobby-note) { border-bottom-right-radius: 0; }

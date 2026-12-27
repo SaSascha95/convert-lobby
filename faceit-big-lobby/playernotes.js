@@ -7,6 +7,7 @@
 
 const NOTE_CLASS = "convert-lobby-note";
 const NOTE_KEY = "note:";
+const NOTE_TIME = 400;                     // Dauer von Ausfahren und Rahmenwechsel in ms, wie in playernotes.css
 const NOTE_INSET = 16;                     // so viel schmaler ist das Fenster auf jeder Seite
 const NOTE_LENGTH = 250;                   // ältere Notizen können länger und mehrzeilig sein, sie bleiben unverändert
 const NOTE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L5.5 13l-3 .5.5-3z"/></svg>';
@@ -14,7 +15,7 @@ const NOTE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" st
 let notesOn = false, noteRoom = null, notePlayers = new Map(), noteTries = 0, notePause = 0, noteBusy = false;
 let noteScan = 0, noteTimer = 0;
 let notes = new Map();                     // Spieler-ID -> { text, nick, time }
-let noteEditor = null;                     // offenes Fenster: { id, finish, anchor }
+let noteEditor = null;                     // offenes Fenster: { id, finish }
 
 const isMe = (id) => id === localStorage.getItem("bigLobbyUserGuid");
 
@@ -73,9 +74,9 @@ async function openNoteEditor(anchor, id, nick) {
       /* Schneidet nur an der Seite zur Karte ab, dort fährt das Fenster heraus. Der Schatten bleibt sichtbar. */
       .slot { clip-path: inset(0 -40px -60px -40px); }
       .slot.up { clip-path: inset(-60px -40px 0 -40px); }
-      .box { padding: 8px 12px 12px 13px; background: #121212; border: 1px solid #a8a8a8; border-top-color: #303030; border-radius: 0 0 6px 6px;
+      .box { padding: 8px 12px 12px 13px; background: #121212; border: 1px solid #a8a8a8; border-radius: 0 0 6px 6px;
         box-shadow: 0 10px 30px rgba(0,0,0,.7); color: #fff; font: 14px Inter, "Segoe UI", Arial, sans-serif; }
-      .up .box { border-color: #a8a8a8 #a8a8a8 #303030; border-radius: 6px 6px 0 0; }
+      .up .box { border-radius: 6px 6px 0 0; }
       .was { font-size: 12px; color: #a3a3a3; }
       .row { display: flex; align-items: flex-end; gap: 12px; }
       input { flex: 1; min-width: 0; padding: 5px 0; background: none; border: 0; border-bottom: 1px solid #3d3d3d;
@@ -118,11 +119,12 @@ async function openNoteEditor(anchor, id, nick) {
     $(".slot").classList.toggle("up", up);
     host.style.top = (up ? at.top - height + 1 : at.bottom - 1) + "px";
   };
-  // Fährt aus der Karte heraus und beim Schließen wieder hinein
+  // Fährt aus der Karte heraus und beim Schließen wieder hinein. Der Rahmen wird dabei im selben Tempo hell oder dunkel wie der am Notizfeld.
   const slide = (open) => {
-    const hidden = { transform: "translateY(" + ($(".slot").classList.contains("up") ? "100%" : "-100%") + ")" }, visible = { transform: "none" };
-    const time = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : open ? 220 : 140;
-    return $(".box").animate(open ? [hidden, visible] : [visible, hidden], { duration: time, easing: open ? "cubic-bezier(.2, .8, .2, 1)" : "ease-in", fill: "both" });
+    const closed = { transform: "translateY(" + ($(".slot").classList.contains("up") ? "100%" : "-100%") + ")", borderColor: "#3d3d3d" };
+    const opened = { transform: "none", borderColor: "#a8a8a8" };
+    const time = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : NOTE_TIME;
+    return $(".box").animate(open ? [closed, opened] : [opened, closed], { duration: time, easing: "ease-in-out", fill: "both" });
   };
   const outside = (e) => { if (!e.composedPath().includes(host) && !anchor.contains(e.target)) finish(true); };
   // Liefert false, wenn das Speichern nicht geklappt hat. Dann bleibt das Fenster mit dem Text offen.
@@ -143,7 +145,8 @@ async function openNoteEditor(anchor, id, nick) {
     window.removeEventListener("resize", place);
     host.inert = true;
     host.removeAttribute("id");
-    const remove = () => { host.remove(); if (!noteEditor || noteEditor.anchor !== anchor) anchor.removeAttribute("aria-expanded"); };
+    anchor.removeAttribute("aria-expanded");
+    const remove = () => host.remove();
     slide(false).finished.then(remove, remove);
     return true;
   };
@@ -159,7 +162,7 @@ async function openNoteEditor(anchor, id, nick) {
   document.addEventListener("pointerdown", outside, true);
   window.addEventListener("scroll", place, true);
   window.addEventListener("resize", place);
-  noteEditor = { id, finish, anchor };
+  noteEditor = { id, finish };
   anchor.setAttribute("aria-expanded", "true");    // Feld bleibt hervorgehoben, solange das Fenster offen ist
   document.body.append(host);
   place();
