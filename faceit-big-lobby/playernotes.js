@@ -7,6 +7,7 @@
 
 const NOTE_CLASS = "convert-lobby-note";
 const NOTE_KEY = "note:";
+const NOTE_INSET = 16;                     // so viel schmaler ist das Fenster auf jeder Seite
 const NOTE_LENGTH = 250;                   // ältere Notizen können länger und mehrzeilig sein, sie bleiben unverändert
 const NOTE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L5.5 13l-3 .5.5-3z"/></svg>';
 
@@ -72,8 +73,8 @@ async function openNoteEditor(anchor, id, nick) {
       /* Schneidet nur an der Seite zur Karte ab, dort fährt das Fenster heraus. Der Schatten bleibt sichtbar. */
       .slot { clip-path: inset(0 -40px -60px -40px); }
       .slot.up { clip-path: inset(-60px -40px 0 -40px); }
-      .box { padding: 8px 12px 12px 17px; background: #121212; border: 1px solid #a8a8a8; border-top-color: #303030; border-radius: 0 0 6px 6px;
-        box-shadow: 0 0 14px rgba(255,255,255,.1), 0 10px 30px rgba(0,0,0,.7); color: #fff; font: 14px Inter, "Segoe UI", Arial, sans-serif; }
+      .box { padding: 8px 12px 12px 13px; background: #121212; border: 1px solid #a8a8a8; border-top-color: #303030; border-radius: 0 0 6px 6px;
+        box-shadow: 0 10px 30px rgba(0,0,0,.7); color: #fff; font: 14px Inter, "Segoe UI", Arial, sans-serif; }
       .up .box { border-color: #a8a8a8 #a8a8a8 #303030; border-radius: 6px 6px 0 0; }
       .was { font-size: 12px; color: #a3a3a3; }
       .row { display: flex; align-items: flex-end; gap: 12px; }
@@ -109,10 +110,10 @@ async function openNoteEditor(anchor, id, nick) {
 
   const place = () => {
     if (!anchor.isConnected) return;       // Faceit hat die Liste neu gebaut: Fenster bleibt, wo es ist
-    // Direkt an der Karte und genauso breit wie ihr graues Feld. Liegt über den nächsten Karten, verschiebt sie also nicht.
+    // Direkt an der Karte, auf beiden Seiten etwas schmaler als ihr graues Feld. Liegt über den nächsten Karten, verschiebt sie also nicht.
     const at = anchor.getBoundingClientRect();
-    host.style.width = at.width + "px";
-    host.style.left = at.left + "px";
+    host.style.width = at.width - 2 * NOTE_INSET + "px";
+    host.style.left = at.left + NOTE_INSET + "px";
     const height = host.offsetHeight, up = at.bottom + height > innerHeight && at.top >= height;    // unten kein Platz
     $(".slot").classList.toggle("up", up);
     host.style.top = (up ? at.top - height + 1 : at.bottom - 1) + "px";
