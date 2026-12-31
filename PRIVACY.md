@@ -38,4 +38,4 @@ The use of information received from Google APIs will adhere to the Chrome Web S
 
 ## Contact
 
-https://github.com/SaschaBorowski/elobrother-faceit/issues
+https://github.com/SaSascha95/elobrother-faceit/issues

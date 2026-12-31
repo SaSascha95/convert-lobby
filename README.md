@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SaschaBorowski/elobrother-faceit/raw/main/download/elobrothers-convert-lobby.zip"><img src="docs/download.svg" alt="Download ZIP" width="240"></a>
+  <a href="https://github.com/SaSascha95/elobrother-faceit/raw/main/download/elobrothers-convert-lobby.zip"><img src="docs/download.svg" alt="Download ZIP" width="240"></a>
 </p>
 
 <p align="center">
@@ -72,7 +72,7 @@ Auto-accept and auto-copy are off until you switch them on. Click the extension 
 
 ## Install
 
-1. **[Download the ZIP](https://github.com/SaschaBorowski/elobrother-faceit/raw/main/download/elobrothers-convert-lobby.zip)** and unpack it into its own folder. Keep that folder, Chrome loads the extension from it.
+1. **[Download the ZIP](https://github.com/SaSascha95/elobrother-faceit/raw/main/download/elobrothers-convert-lobby.zip)** and unpack it into its own folder. Keep that folder, Chrome loads the extension from it.
 2. Open `chrome://extensions` and switch on **Developer mode** (top right).
 3. Click **Load unpacked** and select the folder.
 4. Reload faceit.com, hover the logo button and choose your club.
