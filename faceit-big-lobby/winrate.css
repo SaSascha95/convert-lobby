@@ -1,0 +1,45 @@
+/* Matchroom: Fenster mit der Win-Rate auf einer Map, erscheint beim Drüberfahren. Den Inhalt setzt winrate.js. */
+.convert-lobby-winrate {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  width: 296px;
+  padding: 12px 14px;
+  border: 1px solid #333;
+  border-radius: 8px;
+  background: #181818;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+  color: #ccc;
+  font-size: 13px;
+  line-height: 20px;
+  pointer-events: none;
+  animation: convert-lobby-winrate-in .12s ease-out;
+}
+@keyframes convert-lobby-winrate-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .convert-lobby-winrate { animation: none; } }
+.convert-lobby-winrate > div { display: flex; align-items: baseline; }
+.convert-lobby-winrate [data-part="head"] { justify-content: space-between; }
+.convert-lobby-winrate [data-part="map"] { font-size: 14px; font-weight: 700; color: #fff; }
+.convert-lobby-winrate [data-part="info"] { font-size: 11px; color: #a3a3a3; }
+.convert-lobby-winrate [data-part="team"] { margin-top: 8px; padding-top: 8px; border-top: 1px solid #333; font-weight: 700; color: #fff; }
+.convert-lobby-winrate [data-part="name"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.convert-lobby-winrate [data-part="rate"] { width: 46px; text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; }
+.convert-lobby-winrate [data-part="count"] { width: 80px; white-space: nowrap; text-align: end; font-size: 11px; font-weight: 400; color: #a3a3a3; font-variant-numeric: tabular-nums; }
+.convert-lobby-winrate [data-part="wait"] { margin-top: 8px; }
+.convert-lobby-winrate [data-level="red"] { color: #ff5a5a; }
+.convert-lobby-winrate [data-level="orange"] { color: #ff9838; }
+.convert-lobby-winrate [data-level="yellow"] { color: #ffd84d; }
+.convert-lobby-winrate [data-level="green"] { color: #7ee787; }
+/* Teamwerte in der Map-Liste, vor und hinter dem Map-Namen. Links feste Breite, damit die Namen untereinander stehen. */
+.convert-lobby-map-rate { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.convert-lobby-map-rate[data-side="left"] { display: inline-block; width: 46px; }
+.convert-lobby-map-rate[data-side="right"] { margin-left: 10px; }
+.convert-lobby-map-rate[data-level="red"] { color: #ff5a5a; }
+.convert-lobby-map-rate[data-level="orange"] { color: #ff9838; }
+.convert-lobby-map-rate[data-level="yellow"] { color: #ffd84d; }
+.convert-lobby-map-rate[data-level="green"] { color: #7ee787; }
+.convert-lobby-map-rate[data-level="none"] { color: #a3a3a3; }
+/* Hinweis zu den Zahlen: hinter der Überschrift "Map", während der Mapwahl mittig über der Liste */
+.convert-lobby-rate-hint { font-size: 12px; font-weight: 400; line-height: 16px; letter-spacing: normal; text-transform: none; color: #a3a3a3; }
+span.convert-lobby-rate-hint { margin-left: 6px; }
+div.convert-lobby-rate-hint { margin-bottom: 8px; text-align: center; }

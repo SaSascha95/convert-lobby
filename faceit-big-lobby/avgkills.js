@@ -1,61 +1,39 @@
-// Matchroom: zeigt unter jedem Spielernamen die durchschnittlichen Kills und den Schaden pro Runde (ADR)
-// der letzten 20 Matches (CS2, 5v5). Beides kommt aus derselben Antwort von Faceit.
-// Einzeln abschaltbar im Menü am Symbol unter "Overlay". Ist beides aus, fragt es nichts bei Faceit ab.
-// Hängt dafür eine eigene Zeile unter den Namen, das Aussehen steht in avgkills.css.
-// Nutzt die Helfer aus content.js und copyip.js.
+// Matchroom: zeigt rechts neben jedem Spielernamen untereinander die durchschnittlichen Kills und den Schaden pro Runde (ADR)
+// der letzten 30 Matches (CS2, 5v5). Beides kommt aus derselben Antwort von Faceit.
+// Einzeln abschaltbar im Menü am Symbol unter "Overlay > Player".
+// Hängt dafür ein eigenes Element neben den Namen, das Aussehen steht in avgkills.css.
+// Verteilt auch den Platz in der Spielerkarte zwischen Name, Matches (totalmatches.js) und diesen Werten.
+// Nutzt die Helfer aus matchdata.js und content.js.
 
-const KILL_MATCHES = 20;
+const KILL_MATCHES = 30;              // mehr gibt Faceit pro Abfrage nicht her
 const STATS_CLASS = "convert-lobby-stats";
 // Farben der Zahlen: unter dem ersten Wert rot, dann ab hier orange, gelb, grün
 const STATS_LEVELS = {
   kills: [12, 15, 18],
   adr: [65, 75, 85]
 };
-const KILL_CACHE_TIME = 60 * 60 * 1000;
 
-// Spieler-ID -> { kills, adr, time }; kills und adr fehlen, wenn es keine Werte gibt. Bleibt beim Neuladen des Tabs erhalten.
-const KILL_STORE = "convertLobbyStats";
-let killCache = new Map();
-try { killCache = new Map(JSON.parse(sessionStorage.getItem(KILL_STORE) || "[]")); } catch (e) { /* neu anfangen */ }
-function rememberKills(id, stats) {
-  killCache.delete(id);
-  killCache.set(id, { ...stats, time: Date.now() });
-  try { sessionStorage.setItem(KILL_STORE, JSON.stringify([...killCache].slice(-100))); } catch (e) { /* nur im Speicher */ }
-}
+const slowKills = new Map();              // Spieler-ID -> { kills, adr }, nur wenn der schnelle Weg nicht klappt
 
-const shown = { avgKills: false, avgDamage: false };    // Schalter im Menü, werden unten geladen
-const statsOn = () => shown.avgKills || shown.avgDamage;
-let killRoom = null, killPlayers = new Map(), rosterTries = 0, rosterPause = 0;
-let killBusy = false, killFails = 0, killPause = 0, killScan = 0, killTimer = 0;
+const statsOn = () => switches.avgKills || switches.avgDamage;
+let killBusy = false, killFails = 0, killPause = 0, killRoom = null;
 let statsWaitUntil = 0;                    // vorher keine Statistik abfragen, sonst lehnt Faceit ab
 
-const isCs2Room = () => /\/cs2\/room\//i.test(location.pathname);
-
-// Name -> Spieler-ID für beide Teams
-async function readRoster(id) {
-  const res = await fetch("/api/match/v2/match/" + id, { credentials: "include" });
-  if (!res.ok) throw new Error("Match-Daten, Antwort " + res.status);
-  const teams = ((await res.json()).payload || {}).teams || {};
-  return new Map(Object.values(teams).flatMap((t) => t.roster || []).map((p) => [p.nickname, p.id]));
+// Durchschnitt der letzten Matches: { kills, adr }, leer ohne Statistik, null wenn die Antwort nicht taugt
+function averageKills(last) {
+  if (!last.length) return {};
+  if (!last.some((m) => m.i6 !== undefined)) return null;
+  const total = (field) => last.reduce((sum, m) => sum + (Number(m[field]) || 0), 0);
+  const roundsPlayed = total("i12"), damage = total("i20");
+  if (!damage || !roundsPlayed) return null;
+  return { kills: (total("i6") / last.length).toFixed(1), adr: (damage / roundsPlayed).toFixed(1) };
 }
-
-// Schneller Weg: Faceits Match-Statistik erlaubt 40 Abfragen in 10 Sekunden, also alle zehn Spieler auf einmal.
-// Faceit beantwortet sie nur mit size=30. Ergebnis wie readKills, null wenn es nicht klappt (dann übernimmt der langsame Weg).
-async function readKillsFast(playerId) {
-  try {
-    const res = await fetch("/api/stats/v1/stats/time/users/" + playerId + "/games/cs2?page=0&size=30&game_mode=5v5", { credentials: "include" });
-    if (!res.ok) return null;
-    const matches = await res.json();
-    if (!Array.isArray(matches)) return null;
-    const last = matches.slice(0, KILL_MATCHES);       // neueste zuerst
-    if (!last.length) return {};
-    // Faceits Feldnummern: i6 = Kills, i20 = Schaden, i12 = gespielte Runden
-    if (!last.some((m) => m.i6 !== undefined)) return null;
-    const total = (field) => last.reduce((sum, m) => sum + (Number(m[field]) || 0), 0);
-    const roundsPlayed = total("i12"), damage = total("i20");
-    if (!damage || !roundsPlayed) return null;
-    return { kills: (total("i6") / last.length).toFixed(1), adr: (damage / roundsPlayed).toFixed(1) };
-  } catch (e) { return null; }
+const averages = new WeakMap();            // schon ausgerechnet
+function playerStats(id) {
+  const last = playerValue("last", id);
+  if (!last) return slowKills.get(id) || null;
+  if (!averages.has(last)) averages.set(last, averageKills(last));
+  return averages.get(last) || slowKills.get(id) || null;
 }
 
 // Langsamer Weg: Faceit erlaubt hier nur wenige Abfragen pro Zeitfenster (etwa 6 in 20 Sekunden) und nennt den Rest in den Headern.
@@ -77,7 +55,6 @@ async function readKills(playerId) {
   // Faceit schreibt die Feldnamen mal als matchRounds/gameMode, mal als match_rounds/game_mode
   const stats = ((await res.json()).payload || {}).cs2 || {};
   const rounds = stats.matchRounds || stats.match_rounds || [];
-  if (!stats.matchRounds && !stats.match_rounds) log("Durchschnittswerte: keine Match-Liste in der Statistik. Felder:", Object.keys(stats).join(", ") || "leer");
   // Neueste zuerst. Felder mit dem Wert 0 lässt Faceit weg.
   const last = rounds.filter((r) => (r.gameMode || r.game_mode) === "5v5").slice(0, KILL_MATCHES);
   if (!last.length) return {};
@@ -89,21 +66,15 @@ async function readKills(playerId) {
   };
 }
 
-function findPlayerRows() {
-  return [...document.querySelectorAll('[class*="ListContentPlayer__Body"] [class*="NamesContainer"]')]
-    .map((box) => ({ box, nick: ((box.querySelector('[class*="Nickname__Name"]') || {}).textContent || "").trim() }))
-    .filter((row) => row.nick);
-}
-
 const statsLevel = (value, [orange, yellow, green]) =>
   value >= green ? "green" : value >= yellow ? "yellow" : value >= orange ? "orange" : "red";
 
 function showKills(rows) {
   rows.forEach(({ box, nick }) => {
-    const { kills, adr } = killCache.get(killPlayers.get(nick)) || {};
+    const { kills, adr } = playerStats(playerId(nick)) || {};
     const parts = [];
-    if (shown.avgKills && kills) parts.push([kills, "Avg. Kills", STATS_LEVELS.kills]);
-    if (shown.avgDamage && adr) parts.push([adr, "ADR", STATS_LEVELS.adr]);
+    if (switches.avgKills && kills) parts.push([kills, say("avgKillsShort"), STATS_LEVELS.kills]);
+    if (switches.avgDamage && adr) parts.push([adr, "ADR", STATS_LEVELS.adr]);
     const text = parts.map(([value, label]) => value + " " + label).join(" · ");
     let line = box.querySelector("." + STATS_CLASS);
     if ((line ? line.textContent : "") === text) return;
@@ -114,45 +85,61 @@ function showKills(rows) {
       box.append(line);
     }
     line.replaceChildren(...parts.flatMap(([value, label, limits], i) => {
-      const number = document.createElement("b");
+      const item = document.createElement("span"), number = document.createElement("b"), dot = document.createElement("i");
       number.dataset.level = statsLevel(Number(value), limits);
       number.textContent = value;
-      return [i ? " · " : "", number, " " + label];
+      item.append(number, " " + label);
+      dot.textContent = " · ";             // nur in schmalen Karten sichtbar, dort steht alles in einer Zeile
+      return i ? [dot, item] : [item];
     }));
   });
+  layoutRows();
 }
 
-async function checkKills() {
-  killScan = Date.now();
-  const room = statsOn() && isCs2Room() && roomId();
-  if (!room) return;
-  const stopped = () => !statsOn() || roomId() !== room;
-  if (room !== killRoom) { killRoom = room; killPlayers = new Map(); rosterTries = rosterPause = killFails = killPause = 0; }
-  const rows = findPlayerRows();
-  showKills(rows);
-  if (killBusy || !rows.length || killFails >= 3 || Date.now() < killPause) return;
+// Links Name und darunter Matches, rechts daneben Avg. Kills und darunter ADR. Die Werte fangen bei allen Spielern eines Teams
+// an derselben Stelle an. Den Platz gibt die engste Karte vor: Ein Ranglistenplatz braucht mehr als Level 10, Unranked am wenigsten.
+const NAME_MIN = 76;                       // so breit ist etwa "7358 Matches". Bei weniger Platz stehen die Werte in einer Zeile unter dem Namen
+function layoutRows() {
+  const rows = findPlayerRows().map(({ box }) => ({
+    box,
+    team: Math.round(box.getBoundingClientRect().left),    // Karten eines Teams stehen untereinander
+    values: Math.ceil(Math.max(0, ...[...box.querySelectorAll("." + STATS_CLASS + " span")].map((item) => item.getBoundingClientRect().width))),
+    flag: parseFloat(getComputedStyle(box).paddingLeft) || 0,    // Platz für die Flagge, fehlt ohne Land
+    width: Math.floor(box.clientWidth)
+  }));
+  const values = Math.max(0, ...rows.map((row) => row.values));
+  rows.forEach(({ box, team, values: own, flag }) => {
+    const mates = rows.filter((row) => Math.abs(row.team - team) < 5);
+    const flagSpace = Math.max(...mates.map((row) => row.flag));
+    const space = Math.min(...mates.map((row) => row.width)) - flagSpace - 6 - values;
+    const mode = !own ? "" : space < NAME_MIN ? "narrow" : "wide";
+    if ((box.dataset.lobbyRow || "") !== mode) {
+      if (mode) box.dataset.lobbyRow = mode; else delete box.dataset.lobbyRow;
+    }
+    const name = (space > 100 ? space - 6 : space) + flagSpace - flag;    // wenn Platz ist, etwas Abstand zur Elo
+    const column = mode === "wide" ? name + "px" : "";
+    if (box.style.getPropertyValue("--convert-lobby-name") !== column) box.style.setProperty("--convert-lobby-name", column);
+  });
+}
+addEventListener("resize", () => { if (isCs2Room()) layoutRows(); });
+
+function checkKills() {
+  if (!isCs2Room()) return;
+  showKills(findPlayerRows());             // sind beide aus, verschwinden die Werte
+  if (statsOn()) loadSlowKills();
+}
+
+// Wen der schnelle Weg nicht liefert, der kommt nacheinander über den langsamen
+async function loadSlowKills() {
+  const now = room.id;
+  if (now !== killRoom) { killRoom = now; killFails = killPause = 0; }
+  if (killBusy || killFails >= 3 || Date.now() < killPause) return;
+  const missing = [...room.ids.values()].filter((id) => !playerStats(id) && (playerFailed("last", id) || playerValue("last", id)));
+  if (!missing.length) return;
+  const stopped = () => !statsOn() || room.id !== now;
   killBusy = true;
   try {
-    // Auch neu lesen, wenn ein unbekannter Name auftaucht (Spieler wurde ersetzt)
-    if (rows.some((r) => !killPlayers.has(r.nick)) && rosterTries < 10 && Date.now() >= rosterPause) {
-      rosterTries++;
-      rosterPause = Date.now() + 3000;
-      const players = await readRoster(room);
-      if (stopped()) return;
-      killPlayers = players;
-      showKills(findPlayerRows());         // schon bekannte Werte sofort zeigen
-    }
-    const isKnown = (id) => killCache.has(id) && Date.now() - killCache.get(id).time < KILL_CACHE_TIME;
-    const missing = [...new Set(rows.map((r) => killPlayers.get(r.nick)).filter(Boolean))].filter((id) => !isKnown(id));
-    await Promise.all(missing.map(async (id) => {
-      const stats = await readKillsFast(id);
-      if (!stats) return;
-      rememberKills(id, stats);
-      if (!stopped()) showKills(findPlayerRows());
-    }));
-    if (stopped()) return;
-    // Wer jetzt noch fehlt, kommt nacheinander über den langsamen Weg
-    for (const id of missing.filter((x) => !isKnown(x))) {
+    for (const id of missing) {
       let stats = null;
       for (let attempt = 0; stats === null && attempt < 5; attempt++) {
         while (Date.now() < statsWaitUntil) {
@@ -163,13 +150,12 @@ async function checkKills() {
         if (stopped()) return;
       }
       if (stats === null) throw new Error("Faceit bremst die Statistik-Abfragen");
-      rememberKills(id, stats);
-      showKills(findPlayerRows());
+      slowKills.set(id, stats);
+      showSoon();
     }
   } catch (e) {
     killFails++;
     killPause = Date.now() + 30000;
-    log("Durchschnittswerte nicht lesbar:", e.message);
     setTimeout(checkKills, 30100);
   } finally {
     killBusy = false;
@@ -177,21 +163,4 @@ async function checkKills() {
   }
 }
 
-const killObserver = new MutationObserver(() => {
-  if (killTimer || !isCs2Room()) return;
-  killTimer = setTimeout(() => { killTimer = 0; checkKills(); }, Math.max(0, 500 - (Date.now() - killScan)));
-});
-
-function applySwitches() {
-  killObserver.disconnect();
-  if (!statsOn()) { document.querySelectorAll("." + STATS_CLASS).forEach((line) => line.remove()); return; }
-  killObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  checkKills();
-}
-
-chrome.storage.local.get({ avgKills: true, avgDamage: true }).then((saved) => { Object.assign(shown, saved); applySwitches(); });
-chrome.storage.onChanged.addListener((changes, area) => {
-  const keys = area === "local" ? Object.keys(shown).filter((key) => changes[key]) : [];
-  keys.forEach((key) => { shown[key] = changes[key].newValue !== false; });
-  if (keys.length) applySwitches();
-});
+watchRoom(checkKills);

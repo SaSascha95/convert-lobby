@@ -3,21 +3,24 @@
 // Gespeichert wird nur in diesem Browser (chrome.storage.local), pro Spieler unter "note:" + Spieler-ID.
 // Die ID bleibt gleich, auch wenn der Spieler seinen Namen ändert. Sicherung als Datei: backup.js.
 // Den Aufbau { text, nick, time } und den Schlüssel nicht ändern: Nach einem Update müssen alte Notizen lesbar bleiben.
-// Nutzt die Helfer aus content.js, copyip.js und avgkills.js.
+// Nutzt die Helfer aus matchdata.js und content.js.
 
 const NOTE_CLASS = "convert-lobby-note";
 const NOTE_KEY = "note:";
 const NOTE_TIME = 400;                     // Dauer von Ausfahren und Rahmenwechsel in ms, wie in playernotes.css
+const NOTE_BEHIND = 8;                     // so weit reicht die Zeile links unter das Spielerbild, wie in playernotes.css
 const NOTE_INSET = 16;                     // so viel schmaler ist das Fenster auf jeder Seite
 const NOTE_LENGTH = 250;                   // ältere Notizen können länger und mehrzeilig sein, sie bleiben unverändert
 const NOTE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L5.5 13l-3 .5.5-3z"/></svg>';
 
-let notesOn = false, noteRoom = null, notePlayers = new Map(), noteTries = 0, notePause = 0, noteBusy = false;
-let noteScan = 0, noteTimer = 0;
+let notesOn = false, noteRoom = null;
 let notes = new Map();                     // Spieler-ID -> { text, nick, time }
 let noteEditor = null;                     // offenes Fenster: { id, finish }
 
 const isMe = (id) => id === localStorage.getItem("bigLobbyUserGuid");
+
+// Tag, an dem die Notiz geschrieben oder zuletzt geändert wurde, zum Beispiel "31 Dec 2026"
+const noteDay = (time) => time ? sayDate(time, "short") : "";
 
 function showNotes() {
   findPlayerRows().forEach(({ box, nick }) => {
@@ -25,12 +28,12 @@ function showNotes() {
     const holder = card && card.parentElement;
     if (!holder) return;
     let line = holder.querySelector(":scope > ." + NOTE_CLASS);
-    const id = notePlayers.get(nick);
+    const id = playerId(nick);
     if (!id || isMe(id)) { if (line) line.remove(); return; }
     if (!line) {
       line = document.createElement("button");
       line.type = "button";
-      line.innerHTML = NOTE_ICON + "<span></span>";
+      line.innerHTML = NOTE_ICON + "<span></span><time></time>";
       line.onclick = (e) => {
         e.stopPropagation();
         openNoteEditor(line, line.dataset.player, line.dataset.nick);
@@ -39,7 +42,7 @@ function showNotes() {
       holder.append(line);
     }
     const note = notes.get(id);
-    const text = note ? note.text.replace(/\s+/g, " ") : "Add note";
+    const text = note ? note.text.replace(/\s+/g, " ") : say("addNote");
     const label = line.querySelector("span");
     line.dataset.player = id;
     line.dataset.nick = nick;
@@ -48,6 +51,9 @@ function showNotes() {
     const title = note ? note.text : "";
     if (line.title !== title) line.title = title;
     if (label.textContent !== text) label.textContent = text;
+    const date = line.querySelector("time"), day = note ? noteDay(note.time) : "";
+    if (date.textContent !== day) date.textContent = day;
+    if (date.dir !== uiDir()) date.dir = uiDir();
   });
 }
 
@@ -92,19 +98,23 @@ async function openNoteEditor(anchor, id, nick) {
       .delete:hover { background: none; color: #fff; }
       [hidden] { display: none; }
     </style>
-    <div class="slot"><div class="box" role="dialog" aria-label="Player note">
+    <div class="slot"><div class="box" role="dialog" dir="${uiDir()}">
       <div class="was" hidden></div>
-      <div class="row"><input type="text" maxlength="${NOTE_LENGTH}" placeholder="Only you can see this note" aria-label="Note" autocomplete="off"><button type="button" class="delete" title="Delete note" aria-label="Delete note" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.8 7v3.5M9.2 7v3.5"/></svg></button><button type="button" class="save">Save</button></div>
-      <p class="error" role="alert" hidden>Not saved. Copy your text, reload the page and try again.</p>
+      <div class="row"><input type="text" maxlength="${NOTE_LENGTH}" autocomplete="off"><button type="button" class="delete" data-say-label="deleteNote" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.8 7v3.5M9.2 7v3.5"/></svg></button><button type="button" class="save" data-say="save"></button></div>
+      <p class="error" role="alert" data-say="noteFailed" hidden></p>
     </div></div>`;
   const $ = (sel) => root.querySelector(sel);
   const input = $("input");
-  $(".box").setAttribute("aria-label", "Note for " + nick);
+  translate(root);
+  $(".delete").title = say("deleteNote");
+  input.placeholder = say("notePlaceholder");
+  input.setAttribute("aria-label", say("notePlaceholder"));
+  $(".box").setAttribute("aria-label", say("noteFor", { name: nick }));
   $(".box").style.fontFamily = getComputedStyle(anchor).fontFamily;    // Schrift der Seite
   if (old) {
     input.value = old.text.replace(/\s+/g, " ");    // eine Zeile
     $(".delete").hidden = false;
-    if (old.nick && old.nick !== nick) { $(".was").textContent = "Formerly " + old.nick; $(".was").hidden = false; }
+    if (old.nick && old.nick !== nick) { $(".was").textContent = say("formerly", { name: old.nick }); $(".was").hidden = false; }
   }
 
   const before = input.value.trim();
@@ -113,8 +123,8 @@ async function openNoteEditor(anchor, id, nick) {
     if (!anchor.isConnected) return;       // Faceit hat die Liste neu gebaut: Fenster bleibt, wo es ist
     // Direkt an der Karte, auf beiden Seiten etwas schmaler als ihr graues Feld. Liegt über den nächsten Karten, verschiebt sie also nicht.
     const at = anchor.getBoundingClientRect();
-    host.style.width = at.width - 2 * NOTE_INSET + "px";
-    host.style.left = at.left + NOTE_INSET + "px";
+    host.style.width = at.width - NOTE_BEHIND - 2 * NOTE_INSET + "px";
+    host.style.left = at.left + NOTE_BEHIND + NOTE_INSET + "px";
     const height = host.offsetHeight, up = at.bottom + height > innerHeight && at.top >= height;    // unten kein Platz
     $(".slot").classList.toggle("up", up);
     host.style.top = (up ? at.top - height + 1 : at.bottom - 1) + "px";
@@ -132,7 +142,6 @@ async function openNoteEditor(anchor, id, nick) {
     if (save && text !== before) {            // unverändert: die gespeicherte Notiz bleibt genau, wie sie ist
       try { await saveNote(id, nick, text); }
       catch (e) {                          // zum Beispiel, wenn die Erweiterung gerade neu geladen wurde
-        log("Notiz nicht gespeichert:", e.message);
         $(".error").hidden = false;
         place();
         return false;
@@ -171,46 +180,22 @@ async function openNoteEditor(anchor, id, nick) {
   input.setSelectionRange(input.value.length, input.value.length);
 }
 
-async function checkNotes() {
-  noteScan = Date.now();
-  const room = notesOn && roomId();
-  if (room !== noteRoom) {
-    noteRoom = room;
-    notePlayers = new Map();
-    noteTries = notePause = 0;
+function checkNotes() {
+  const now = notesOn && roomId();
+  if (now !== noteRoom) {
+    noteRoom = now;
     if (noteEditor) noteEditor.finish(true);
   }
-  if (!room) return;
-  showNotes();
-  // Auch neu lesen, wenn ein unbekannter Name auftaucht (Spieler wurde ersetzt)
-  if (noteBusy || noteTries >= 5 || Date.now() < notePause || !findPlayerRows().some((r) => !notePlayers.has(r.nick))) return;
-  noteBusy = true;
-  noteTries++;
-  notePause = Date.now() + 15000;
-  try {
-    const players = await readRoster(room);
-    if (room === noteRoom) { notePlayers = players; showNotes(); }
-  } catch (e) {
-    log("Notizen: Spieler nicht lesbar:", e.message);
-  } finally {
-    noteBusy = false;
-    setTimeout(checkNotes, room === noteRoom ? 15100 : 0);
-  }
+  if (now) showNotes();
 }
-
-const noteObserver = new MutationObserver(() => {
-  if (noteTimer || (!roomId() && !noteRoom)) return;
-  noteTimer = setTimeout(() => { noteTimer = 0; checkNotes(); }, Math.max(0, 500 - (Date.now() - noteScan)));
-});
 
 function setNotesOn(on) {
   notesOn = on;
-  noteObserver.disconnect();
-  if (on) noteObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  else document.querySelectorAll("." + NOTE_CLASS).forEach((line) => line.remove());
+  if (!on) document.querySelectorAll("." + NOTE_CLASS).forEach((line) => line.remove());
   checkNotes();
 }
 
+watchRoom(checkNotes);
 chrome.storage.local.get(null).then((saved) => {
   notes = new Map(Object.entries(saved).filter(([key]) => key.startsWith(NOTE_KEY)).map(([key, note]) => [key.slice(NOTE_KEY.length), note]));
   setNotesOn(saved.playerNotes !== false);

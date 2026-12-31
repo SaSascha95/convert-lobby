@@ -1,4 +1,4 @@
-/* Matchroom: durchschnittliche Kills und Schaden pro Runde unter dem Spielernamen. Die Zeile setzt avgkills.js. */
+/* Matchroom: durchschnittliche Kills und Schaden pro Runde neben dem Spielernamen. Die Werte setzt avgkills.js. */
 .convert-lobby-stats {
   overflow: hidden;
   font-size: 12px;
@@ -8,6 +8,26 @@
   text-overflow: ellipsis;
   color: #a3a3a3;
 }
+.convert-lobby-stats i { font-style: normal; white-space: pre; }
+/* Anordnung in der Spielerkarte: links Name und darunter Matches, rechts Avg. Kills und darunter ADR.
+   Die Breite für den Namen rechnet layoutRows in avgkills.js aus. */
+[class*="NamesContainer"]:has(.convert-lobby-stats) { margin-right: -8px; }
+[class*="NamesContainer"][data-lobby-row="wide"] {
+  display: grid;
+  grid-template-columns: var(--convert-lobby-name) max-content;
+  column-gap: 6px;
+  align-items: center;
+}
+[data-lobby-row="wide"] > * { grid-column: 1; min-width: 0; }
+[data-lobby-row="wide"] > .convert-lobby-stats { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+[data-lobby-row="wide"] > .convert-lobby-stats span { display: block; width: max-content; }
+[data-lobby-row="wide"] > .convert-lobby-stats span:first-child { line-height: 20px; }    /* auf Höhe des Namens */
+[data-lobby-row="wide"] > .convert-lobby-stats i { display: none; }
+[data-lobby-row="wide"] > .convert-lobby-total { overflow: visible; }
+/* Ohne Matches unter dem Namen: Name auf halber Höhe neben den beiden Werten */
+[data-lobby-row="wide"] > :first-child:nth-last-child(2):not(:has(+ .convert-lobby-total)) { grid-row: 1 / span 2; }
+/* Schmale Karte: nur Name und darunter die Werte in einer Zeile */
+[data-lobby-row="narrow"] > .convert-lobby-total { display: none; }
 .convert-lobby-stats b { font-weight: 600; }
 .convert-lobby-stats b[data-level="green"] { color: #7ee787; }
 .convert-lobby-stats b[data-level="yellow"] { color: #ffd84d; }

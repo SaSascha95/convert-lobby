@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Elo Brothers Convert Lobby",
-  "version": "0.1.58",
-  "description": "Turn your CS2 party into a lobby in your club with one click. Plus stats, flags and private notes in the FACEIT matchroom.",
+  "name": "Elobrother - FACEIT",
+  "version": "0.1.102",
+  "description": "Turn your CS2 party into a club lobby in one click. Add private notes on players and get a clean FACEIT matchroom with key stats.",
   "permissions": [
     "storage",
     "debugger",
@@ -13,13 +13,27 @@
       "matches": [
         "https://www.faceit.com/*"
       ],
+      "js": [
+        "matchdata.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.faceit.com/*"
+      ],
       "css": [
         "partycolors.css",
         "avgkills.css",
         "playernotes.css",
-        "flags.css"
+        "flags.css",
+        "teamelo.css",
+        "totalmatches.css",
+        "winrate.css"
       ],
       "js": [
+        "texts.js",
+        "language.js",
         "i18n.js",
         "content.js",
         "autoaccept.js",
@@ -27,7 +41,12 @@
         "avgkills.js",
         "playernotes.js",
         "mapchat.js",
-        "flags.js"
+        "flags.js",
+        "teamelo.js",
+        "totalmatches.js",
+        "winrate.js",
+        "news.js",
+        "whatsnew.js"
       ],
       "run_at": "document_idle"
     }
@@ -58,7 +77,7 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "Elo Brothers Convert Lobby",
+    "default_title": "Elobrother - FACEIT",
     "default_popup": "popup.html"
   }
 }

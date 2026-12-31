@@ -37,7 +37,7 @@ let ownStatus = null;      // Text, den diese Datei auf den Plugin-Button geschr
 
 // Zeigt den Stand auf dem Plugin-Button, aber nie über einer Meldung vom Lobby-Erstellen
 function showAcceptStatus(text) {
-  if (statusText && statusText !== ownStatus) { ownStatus = null; return; }
+  if (statusText && statusText !== ownStatus && (working() || !text)) { ownStatus = null; return; }
   if (text === statusText) return;
   ownStatus = text;
   setStatus(text);
@@ -50,12 +50,11 @@ function stopCountdown() {
 }
 
 function startCountdown() {
-  const show = (left) => showAcceptStatus("Match found, accepting in " + left + " s");
-  log("Match gefunden, nehme in", ACCEPT_DELAY, "Sekunden an.");
+  const show = (left) => showAcceptStatus(say("matchFound", { n: left }));
   show(ACCEPT_DELAY);
   // Alle Zeitgeber sofort stellen: hintereinander gestellte bremst Chrome im Hintergrund stark aus
   countdown = Array.from({ length: ACCEPT_DELAY }, (_, i) => setTimeout(() => {
-    if (!findMatchAccept()) { log("Match-Fenster ist weg, Wartezeit beendet."); stopCountdown(); return; }
+    if (!findMatchAccept()) { stopCountdown(); return; }
     lastSeen = Date.now();
     const left = ACCEPT_DELAY - 1 - i;
     if (left) show(left);
@@ -68,11 +67,10 @@ async function tryAccept() {
   if (!button || tries >= 6) return;
   lastTry = Date.now();
   tries++;
-  log("Nehme Match an. Versuch", tries);
-  showAcceptStatus("Accepting match…");
+  showAcceptStatus(say("acceptingMatch"));
   setTimeout(() => { if (!countdown) showAcceptStatus(null); checkMatch(); }, 1600);   // Status aufräumen, bei Bedarf neuer Versuch
   if (tries % 2) button.click();
-  else if (document.hidden || (statusText && statusText !== ownStatus)) realClick(button);
+  else if (document.hidden || (working() && statusText !== ownStatus)) realClick(button);
   else { await trustedClick(button); detachDebugger(); }    // echter Mausklick, falls der einfache nicht reicht
 }
 

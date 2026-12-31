@@ -50,3 +50,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   })();
   return true; // asynchrone Antwort
 });
+
+// Nach einem Update merken, dass es neue Patch Notes gibt (Anzeige in whatsnew.js). Bei der ersten Installation nicht.
+importScripts("news.js");
+const isOlder = (a, b) => a.localeCompare(b, "en", { numeric: true }) < 0;
+chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+  if (reason === "update" && isOlder(previousVersion, NEWS.version)) chrome.storage.local.set({ news: NEWS.version });
+});
