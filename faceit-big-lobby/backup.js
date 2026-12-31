@@ -6,7 +6,6 @@ const FILE_TYPE = "convert-lobby-notes";
 const FILE_VERSION = 1;
 const PLAYER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const $ = (id) => document.getElementById(id);
-const amount = (n) => n + (n === 1 ? " note" : " notes");
 
 async function readNotes() {
   const saved = await chrome.storage.local.get(null);
@@ -16,31 +15,31 @@ const writeNotes = (list) => chrome.storage.local.set(Object.fromEntries(list.ma
 
 async function showCount() {
   const n = Object.keys(await readNotes()).length;
-  $("count").textContent = n ? "You have " + amount(n) + " in this browser." : "You have no notes in this browser yet.";
+  $("count").textContent = n ? say("haveNotes", { n }) : say("noNotes");
   $("save").disabled = !n;
 }
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-const day = (time) => new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const day = (time) => sayDate(time, "long");
 
 // Die Datei ist eine Seite zum Lesen, Spieler für Spieler. Zum Einlesen stehen dieselben Notizen noch einmal als Daten darin.
 function buildFile(notes) {
   const data = JSON.stringify({ type: FILE_TYPE, version: FILE_VERSION, notes }).replace(/</g, "\\u003c");
   const players = Object.values(notes).sort((a, b) => (a.nick || "").localeCompare(b.nick || "")).map((note) => {
-    const name = escapeHtml(note.nick || "Unknown player");
+    const name = escapeHtml(note.nick || say("unknownPlayer"));
     const link = "https://www.faceit.com/en/players/" + encodeURIComponent(note.nick || "");
     return `<article>
   <h2>${name}</h2>
   <p class="note">${escapeHtml(note.text)}</p>
-  <p class="info">Last changed ${day(note.time)}${note.nick ? ` · <a href="${escapeHtml(link)}">FACEIT profile</a>` : ""}</p>
+  <p class="info">${escapeHtml(say("lastChanged", { date: day(note.time) }))}${note.nick ? ` · <a href="${escapeHtml(link)}">${escapeHtml(say("profile"))}</a>` : ""}</p>
 </article>`;
   }).join("\n");
   return `<!doctype html>
-<html lang="en">
+<html lang="${uiLang()}" dir="${uiDir()}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>FACEIT player notes</title>
+<title>${escapeHtml(say("fileTitle"))}</title>
 <style>
   body { max-width: 680px; margin: 0 auto; padding: 40px 20px; background: #0b1020; color: #fff; font: 16px/1.5 Inter, "Segoe UI", Arial, sans-serif; }
   h1 { margin: 0; font-size: 26px; }
@@ -55,8 +54,8 @@ function buildFile(notes) {
 </style>
 </head>
 <body>
-<h1>FACEIT player notes</h1>
-<p class="intro">${amount(Object.keys(notes).length)} · saved ${day(Date.now())} with Convert Lobby. You can restore this file in the extension.</p>
+<h1>${escapeHtml(say("fileTitle"))}</h1>
+<p class="intro">${escapeHtml(say("noteCount", { n: Object.keys(notes).length }) + " · " + say("fileIntro", { date: day(Date.now()) }))}</p>
 ${players}
 <script type="application/json" id="convert-lobby-data">${data}</script>
 </body>
@@ -103,31 +102,36 @@ $("file").onchange = async () => {
     let found;
     try { found = parseFile(await file.text()); }
     catch (e) {
-      showResult(e.message === "neuere Version" ? "This file is from a newer version. Update Convert Lobby first." : "This is not a Convert Lobby notes file.");
+      showResult(say(e.message === "neuere Version" ? "fileNewer" : "fileWrong"));
       return;
     }
     const current = await readNotes();
     const added = found.filter(([id]) => !current[id]);
     const different = found.filter(([id, note]) => current[id] && current[id].text !== note.text);
     await writeNotes(added);
-    showResult(added.length ? amount(added.length) + " added." : "No new notes in this file.");
+    showResult(added.length ? say("notesAdded", { n: added.length }) : say("noNewNotes"));
     if (!different.length) return;
     // Vorhandene Notizen nie ungefragt überschreiben
-    $("conflict").querySelector("p").textContent = different.length === 1
-      ? "1 player already has a different note. Which one do you want?"
-      : different.length + " players already have a different note. Which ones do you want?";
+    $("conflict").querySelector("p").textContent = say("conflict", { n: different.length });
     $("keep").onclick = () => { $("conflict").hidden = true; };
     $("replace").onclick = async () => {
       try {
         await writeNotes(different);
         $("conflict").hidden = true;
-        showResult(amount(different.length) + " replaced.");
-      } catch (e) { showResult("The notes could not be saved."); }
+        showResult(say("notesReplaced", { n: different.length }));
+      } catch (e) { showResult(say("notesFailed")); }
     };
     $("conflict").hidden = false;
-  } catch (e) { showResult("The notes could not be saved."); }
+  } catch (e) { showResult(say("notesFailed")); }
   finally { $("file").value = ""; }        // dieselbe Datei noch einmal wählen können
 };
 
 chrome.storage.onChanged.addListener(showCount);
-showCount();
+onLanguage(() => {
+  document.documentElement.lang = uiLang();
+  document.documentElement.dir = uiDir();
+  document.title = say("backupTitle") + " · Elobrother";
+  translate(document);
+  $("conflict").hidden = $("result").hidden = true;    // Meldungen in der alten Sprache
+  showCount();
+});

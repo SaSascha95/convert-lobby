@@ -1,0 +1,22 @@
+/* Matchroom: durchschnittliche Team-Elo hinter "Players" und mögliche Elo-Punkte neben "Server". Die Texte setzt teamelo.js. */
+/* Farbe, Schrift und Größe kommen von der Überschrift, damit alles gleich aussieht */
+.convert-lobby-elo, .convert-lobby-elo b { margin-left: 4px; color: inherit; font: inherit; letter-spacing: inherit; }
+/* Mittig über die ganze Zeile, ohne die Überschrift oder den Veto-Knopf zu verschieben */
+[class*="TitleWithStats__Container"]:has(> .convert-lobby-elo-gain) { position: relative; }
+.convert-lobby-elo-gain {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  direction: ltr;    /* +24 / −26 auch auf der arabischen Seite in dieser Reihenfolge */
+  transform: translateX(-50%);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+  color: #ccc;
+}
+.convert-lobby-elo-gain b { font-weight: 700; }
+.convert-lobby-elo-gain b[data-kind="win"] { color: #7ee787; }
+.convert-lobby-elo-gain b[data-kind="loss"] { color: #ff5a5a; }
+/* Hinweis auf die Schätzung, im selben Stil wie der Hinweis hinter "Map" */
+.convert-lobby-elo-gain small { margin-left: 6px; font-size: 12px; font-weight: 400; color: #a3a3a3; }

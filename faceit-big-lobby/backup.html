@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Player notes backup · Convert Lobby</title>
+<title>Player notes backup · Elobrother</title>
 <link rel="icon" href="icons/icon32.png">
 <style>
   * { box-sizing: border-box; }
@@ -27,26 +27,28 @@
 </head>
 <body>
 <main>
-  <h1>Player notes backup</h1>
+  <h1 data-say="backupTitle"></h1>
   <p id="count"></p>
   <section>
-    <h2>Save</h2>
-    <p>Updates keep your notes. Removing the extension deletes them, so save a file first. Open the file to read your notes player by player.</p>
-    <button type="button" id="save">Save notes to file</button>
+    <h2 data-say="save"></h2>
+    <p data-say="backupSaveText"></p>
+    <button type="button" id="save" data-say="backupSaveButton"></button>
   </section>
   <section>
-    <h2>Restore</h2>
-    <p>Adds the notes from a saved file to the ones you have.</p>
-    <button type="button" id="load">Choose file</button>
+    <h2 data-say="restore"></h2>
+    <p data-say="restoreText"></p>
+    <button type="button" id="load" data-say="chooseFile"></button>
     <input type="file" id="file" accept=".html,text/html" hidden>
     <p id="result" role="status" hidden></p>
     <div id="conflict" hidden>
       <p></p>
-      <button type="button" id="keep">Keep current notes</button>
-      <button type="button" id="replace" class="quiet">Use notes from file</button>
+      <button type="button" id="keep" data-say="keepNotes"></button>
+      <button type="button" id="replace" class="quiet" data-say="useFileNotes"></button>
     </div>
   </section>
 </main>
+<script src="texts.js"></script>
+<script src="language.js"></script>
 <script src="backup.js"></script>
 </body>
 </html>
